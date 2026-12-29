@@ -37,6 +37,17 @@ hiddenimports = [
     'backend.routes.update_routes',
 ]
 
+if sys.platform.startswith('linux'):
+    hiddenimports.extend([
+        'gi',
+        'gi.repository.Gtk',
+        'gi.repository.WebKit2',
+        'gi.repository.GLib',
+        'gi.repository.GObject',
+        'gi.repository.Gio',
+        'webview.platforms.gtk',
+    ])
+
 a = Analysis(
     [os.path.join(ROOT_DIR, 'app.py')],
     pathex=[ROOT_DIR],

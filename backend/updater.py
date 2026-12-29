@@ -10,7 +10,7 @@ import urllib.parse
 import requests
 
 from backend import config, state
-from backend.platform_utils import get_os_arch_label, is_windows, open_path_in_file_manager
+from backend.platform_utils import get_os_arch_label, is_linux, is_windows, open_path_in_file_manager
 from backend.serial_mgr import close_serial_connection
 from backend.storage import db, prefs
 
@@ -141,6 +141,14 @@ def _installer_path() -> str:
     return os.path.join(config.APP_DIR, "AirLift-Installer.py")
 
 
+def _is_linux_managed_venv() -> bool:
+    """True when running from the install.sh-managed Linux native venv (~/.local/share/AirLiftStudio/app/src)."""
+    if not is_linux() or getattr(sys, "frozen", False):
+        return False
+    parent_dir = os.path.dirname(os.path.abspath(config.APP_DIR))
+    return os.path.isfile(os.path.join(parent_dir, "AirLift_Studio"))
+
+
 def _releases_page_url(repo: str) -> str:
     return f"https://github.com/{repo}/releases" if repo else ""
 
@@ -153,7 +161,8 @@ def check_for_updates(force: bool = False) -> dict:
     current_version = config.APP_VERSION
     is_frozen = bool(getattr(sys, "frozen", False))
     os_name, arch = get_os_arch_label()
-    has_installer = (not is_frozen) and os.path.isfile(_installer_path())
+    managed_linux = _is_linux_managed_venv()
+    has_installer = (not is_frozen) and (not managed_linux) and os.path.isfile(_installer_path())
 
     if not repo:
         return {
@@ -543,6 +552,17 @@ def start_apply_update() -> tuple:
         )
 
     # Source / Dev mode
+    if _is_linux_managed_venv():
+        return (
+            {
+                "ok": True,
+                "mode": "browser",
+                "open_url": (info or {}).get("release_url", "") or _releases_page_url(config.GITHUB_REPO),
+                "message": "Re-run install.sh to update your Linux installation, or open the GitHub release page.",
+            },
+            200,
+        )
+
     installer = _installer_path()
     if os.path.isfile(installer):
         try:

@@ -11,6 +11,7 @@ REPO_SLUG="${REPO_OWNER}/${REPO_NAME}"
 
 # --- Flags ---
 FROM_SOURCE=0
+PREBUILT=0
 UNINSTALL=0
 PURGE_DATA=0
 NO_LAUNCH=0
@@ -19,12 +20,13 @@ SKIP_DEPS=0
 for arg in "$@"; do
   case "$arg" in
     --from-source) FROM_SOURCE=1 ;;
+    --prebuilt)    PREBUILT=1 ;;
     --uninstall)   UNINSTALL=1 ;;
     --purge-data)  PURGE_DATA=1 ;;
     --no-launch)   NO_LAUNCH=1 ;;
     --skip-deps)   SKIP_DEPS=1 ;;
     -h|--help)
-      echo "Usage: install.sh [--from-source] [--uninstall] [--purge-data] [--no-launch] [--skip-deps]"
+      echo "Usage: install.sh [--from-source] [--prebuilt] [--uninstall] [--purge-data] [--no-launch] [--skip-deps]"
       exit 0
       ;;
     *)
@@ -106,6 +108,7 @@ stop_running() {
     if [[ "$OS_KIND" == "linux" ]]; then
       pkill -x "AirLift_Studio" >/dev/null 2>&1 || true
       pkill -f "${APP_DIR}/AirLift_Studio" >/dev/null 2>&1 || true
+      pkill -f "${APP_DIR}/src/app.py" >/dev/null 2>&1 || true
     else
       pkill -f "AirLift Studio.app" >/dev/null 2>&1 || true
     fi
@@ -402,6 +405,112 @@ install_from_source() {
   ok "Built and installed AirLift Studio from source."
 }
 
+install_linux_native() {
+  if ! check_python310; then
+    fail "Python 3.10 or newer is required to run AirLift Studio."
+    if command -v apt-get >/dev/null 2>&1; then
+      info "Install it with: sudo apt install -y python3 python3-venv python3-pip"
+    elif command -v dnf >/dev/null 2>&1; then
+      info "Install it with: sudo dnf install -y python3 python3-pip"
+    elif command -v pacman >/dev/null 2>&1; then
+      info "Install it with: sudo pacman -S --needed python python-pip"
+    fi
+    exit 1
+  fi
+
+  local tag=""
+  local tar_url=""
+  local label="$REPO_BRANCH"
+
+  if [[ "$FROM_SOURCE" -eq 0 ]]; then
+    local api_url="https://api.github.com/repos/${REPO_SLUG}/releases/latest"
+    local rel_json http_code
+    rel_json="$(mktemp)"
+    http_code="$(curl -sSL -H "User-Agent: AirLift-Installer" -H "Accept: application/vnd.github+json" --max-time 12 -o "$rel_json" -w "%{http_code}" "$api_url" || echo "000")"
+    if [[ "$http_code" == "200" ]]; then
+      tag="$(parse_release_assets "$rel_json" | sed -n '1p')"
+    fi
+    rm -f "$rel_json"
+  fi
+
+  local tmp_tar tmp_ext inner_dir
+  tmp_tar="$(mktemp)"
+  tmp_ext="$(mktemp -d)"
+
+  if [[ -n "$tag" ]]; then
+    tar_url="https://github.com/${REPO_SLUG}/archive/refs/tags/${tag}.tar.gz"
+    label="$tag"
+    info "Downloading AirLift Studio (${tag})..."
+    if ! curl -fsSL -H "User-Agent: AirLift-Installer" --max-time 180 "$tar_url" -o "$tmp_tar"; then
+      warn "Could not download tag ${tag} — falling back to ${REPO_BRANCH}..."
+      tar_url="https://github.com/${REPO_SLUG}/archive/refs/heads/${REPO_BRANCH}.tar.gz"
+      label="$REPO_BRANCH"
+      curl -fSL -H "User-Agent: AirLift-Installer" --max-time 180 "$tar_url" -o "$tmp_tar"
+    fi
+  else
+    tar_url="https://github.com/${REPO_SLUG}/archive/refs/heads/${REPO_BRANCH}.tar.gz"
+    info "Downloading AirLift Studio (${REPO_BRANCH})..."
+    curl -fSL -H "User-Agent: AirLift-Installer" --max-time 180 "$tar_url" -o "$tmp_tar"
+  fi
+
+  info "Extracting application files..."
+  tar -xzf "$tmp_tar" -C "$tmp_ext"
+  rm -f "$tmp_tar"
+
+  inner_dir="$(find "$tmp_ext" -mindepth 1 -maxdepth 1 -type d | head -n1 || true)"
+  if [[ -z "$inner_dir" ]]; then
+    rm -rf "$tmp_ext"
+    fail "Source archive was empty."
+    exit 1
+  fi
+
+  local app_src="${APP_DIR}/src"
+  local app_venv="${APP_DIR}/venv"
+  mkdir -p "$APP_DIR" "$(dirname "$BIN_LINK")"
+  rm -rf "$app_src" "$SRC_DIR"
+  mkdir -p "$app_src"
+  cp -a "${inner_dir}/." "$app_src/"
+  rm -rf "$tmp_ext"
+
+  # Reuse existing venv on updates if it still has system GI access; otherwise create fresh
+  local recreate_venv=0
+  if [[ ! -x "${app_venv}/bin/python" ]]; then
+    recreate_venv=1
+  elif ! "${app_venv}/bin/python" -c "import gi; gi.require_version('Gtk', '3.0'); gi.require_version('WebKit2', '4.1')" >/dev/null 2>&1 \
+    && ! "${app_venv}/bin/python" -c "import gi; gi.require_version('Gtk', '3.0'); gi.require_version('WebKit2', '4.0')" >/dev/null 2>&1; then
+    recreate_venv=1
+  fi
+
+  if [[ "$recreate_venv" -eq 1 ]]; then
+    rm -rf "$app_venv"
+    info "Creating native Python environment (--system-site-packages)..."
+    python3 -m venv --system-site-packages "$app_venv"
+  else
+    ok "Reusing existing Python environment."
+  fi
+
+  info "Installing Python runtime dependencies..."
+  "${app_venv}/bin/pip" install --quiet --upgrade pip
+  local runtime_req
+  runtime_req="$(mktemp)"
+  grep -viE '^[[:space:]]*pyinstaller([[:space:]]|[<>=!~]|$)' "${app_src}/requirements.txt" > "$runtime_req" || cp -f "${app_src}/requirements.txt" "$runtime_req"
+  "${app_venv}/bin/pip" install --quiet -r "$runtime_req"
+  rm -f "$runtime_req"
+
+  cat > "${APP_DIR}/AirLift_Studio" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+APP_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/AirLiftStudio/app"
+cd "$APP_ROOT/src"
+exec "$APP_ROOT/venv/bin/python" "$APP_ROOT/src/app.py" "$@"
+EOF
+  chmod +x "${APP_DIR}/AirLift_Studio"
+  ln -sf "${APP_DIR}/AirLift_Studio" "$BIN_LINK"
+  INSTALLED_BIN="${APP_DIR}/AirLift_Studio"
+
+  ok "Installed AirLift Studio (${label}) native Linux runtime."
+}
+
 linux_has_gui_deps() {
   local ldconfig_bin=""
   if command -v ldconfig >/dev/null 2>&1; then
@@ -415,7 +524,11 @@ linux_has_gui_deps() {
     fi
   fi
   command -v python3 >/dev/null 2>&1 || return 1
-  python3 - <<'PYEOF' >/dev/null 2>&1
+  python3 - "$PREBUILT" <<'PYEOF' >/dev/null 2>&1
+import sys
+prebuilt = sys.argv[1] == "1"
+if not prebuilt:
+    import venv, ensurepip  # noqa: F401
 import gi
 gi.require_version("Gtk", "3.0")
 for ver in ("4.1", "4.0"):
@@ -431,7 +544,7 @@ PYEOF
 
 linux_manual_deps_cmd() {
   if command -v apt-get >/dev/null 2>&1; then
-    echo "sudo apt install -y python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1"
+    echo "sudo apt install -y python3-venv python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1"
   elif command -v dnf >/dev/null 2>&1; then
     echo "sudo dnf install -y python3-gobject gtk3 webkit2gtk4.1"
   elif command -v pacman >/dev/null 2>&1; then
@@ -439,7 +552,7 @@ linux_manual_deps_cmd() {
   elif command -v zypper >/dev/null 2>&1; then
     echo "sudo zypper install -y python3-gobject typelib-1_0-Gtk-3_0 typelib-1_0-WebKit2-4_1"
   else
-    echo "Install GTK 3, PyGObject (gi), and WebKit2GTK (4.1 or 4.0) using your distro package manager"
+    echo "Install python3-venv, GTK 3, PyGObject (gi), and WebKit2GTK (4.1 or 4.0) using your distro package manager"
   fi
 }
 
@@ -486,9 +599,9 @@ linux_install_gui_deps() {
         webkit_pkg="gir1.2-webkit2-4.0"
       fi
     fi
-    run_as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y python3-gi python3-gi-cairo gir1.2-gtk-3.0 "$webkit_pkg" || true
+    run_as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y python3-venv python3-gi python3-gi-cairo gir1.2-gtk-3.0 "$webkit_pkg" || true
     if ! linux_has_gui_deps && [[ "$webkit_pkg" == "gir1.2-webkit2-4.1" ]] && can_continue_root; then
-      run_as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.0 || true
+      run_as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y python3-venv python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.0 || true
     fi
   elif command -v dnf >/dev/null 2>&1; then
     run_as_root dnf install -y python3-gobject gtk3 webkit2gtk4.1 || true
@@ -592,11 +705,12 @@ if [[ "$AUTO_YES" -eq 0 && "$PURGE_DATA" -eq 0 ]]; then
 fi
 
 if command -v pgrep >/dev/null 2>&1; then
-  if pgrep -x "AirLift_Studio" >/dev/null 2>&1 || pgrep -f "${APP_DIR}/AirLift_Studio" >/dev/null 2>&1; then
+  if pgrep -x "AirLift_Studio" >/dev/null 2>&1 || pgrep -f "${APP_DIR}/AirLift_Studio" >/dev/null 2>&1 || pgrep -f "${APP_DIR}/src/app.py" >/dev/null 2>&1; then
     echo "[i] Stopping running AirLift Studio..."
     if command -v pkill >/dev/null 2>&1; then
       pkill -x "AirLift_Studio" >/dev/null 2>&1 || true
       pkill -f "${APP_DIR}/AirLift_Studio" >/dev/null 2>&1 || true
+      pkill -f "${APP_DIR}/src/app.py" >/dev/null 2>&1 || true
     fi
     sleep 0.5
   fi
@@ -668,12 +782,12 @@ launch_installed_app() {
   fi
 
   local launch_pid=""
-  nohup "$INSTALLED_BIN" >/dev/null 2>&1 &
+  local startup_log="${DATA_DIR}/startup.log"
+  nohup "$INSTALLED_BIN" > "$startup_log" 2>&1 &
   launch_pid=$!
   sleep 2
   if ! kill -0 "$launch_pid" >/dev/null 2>&1; then
     warn "AirLift Studio exited shortly after launch."
-    local startup_log="${DATA_DIR}/startup.log"
     if [[ -s "$startup_log" ]]; then
       info "Last lines of ${startup_log}:"
       tail -n 20 "$startup_log" >&2 || true
@@ -746,37 +860,63 @@ if [[ "$OS_KIND" == "linux" ]]; then
 fi
 
 step 2 4 "Fetching AirLift Studio..."
-if [[ "$FROM_SOURCE" -eq 1 ]] || ! install_from_prebuilt; then
-  install_from_source
+if [[ "$OS_KIND" == "linux" ]]; then
+  if [[ "$PREBUILT" -eq 1 ]]; then
+    if ! install_from_prebuilt; then
+      install_linux_native
+    fi
+  else
+    install_linux_native
+  fi
+else
+  if [[ "$FROM_SOURCE" -eq 1 ]] || ! install_from_prebuilt; then
+    install_from_source
+  fi
 fi
+
+install_linux_icons() {
+  mkdir -p "$ICON_PNG_DIR" "$ICON_DIR"
+  local found_png=""
+  local found_svg=""
+
+  found_png="$(find "$APP_DIR" -maxdepth 5 -name "airlift-desktop-256.png" 2>/dev/null | head -n1 || true)"
+  if [[ -n "$found_png" ]]; then
+    cp -f "$found_png" "$ICON_PNG_PATH"
+  elif command -v curl >/dev/null 2>&1; then
+    curl -fsSL -H "User-Agent: AirLift-Installer" --max-time 15 \
+      "https://raw.githubusercontent.com/${REPO_SLUG}/${REPO_BRANCH}/frontend/static/icons/airlift-desktop-256.png" \
+      -o "$ICON_PNG_PATH" 2>/dev/null || rm -f "$ICON_PNG_PATH"
+  fi
+
+  found_svg="$(find "$APP_DIR" -maxdepth 5 -name "airlift.svg" 2>/dev/null | head -n1 || true)"
+  if [[ -z "$found_svg" ]]; then
+    found_svg="$(find "$APP_DIR" -maxdepth 5 -name "airlift-desktop.svg" 2>/dev/null | head -n1 || true)"
+  fi
+  if [[ -n "$found_svg" ]]; then
+    cp -f "$found_svg" "$ICON_PATH"
+  elif command -v curl >/dev/null 2>&1; then
+    curl -fsSL -H "User-Agent: AirLift-Installer" --max-time 15 \
+      "https://raw.githubusercontent.com/${REPO_SLUG}/${REPO_BRANCH}/frontend/static/icons/airlift.svg" \
+      -o "$ICON_PATH" 2>/dev/null || rm -f "$ICON_PATH"
+  fi
+
+  if [[ -s "$ICON_PNG_PATH" ]]; then
+    ICON_FIELD="$ICON_PNG_PATH"
+  elif [[ -s "$ICON_PATH" ]]; then
+    ICON_FIELD="$ICON_PATH"
+  else
+    ICON_FIELD="airlift-studio"
+  fi
+
+  if command -v gtk-update-icon-cache >/dev/null 2>&1 && [[ -d "${HOME}/.local/share/icons/hicolor" ]]; then
+    gtk-update-icon-cache -f -t "${HOME}/.local/share/icons/hicolor" >/dev/null 2>&1 || true
+  fi
+}
 
 step 3 4 "Creating application launcher, desktop shortcut & local uninstaller..."
 if [[ "$OS_KIND" == "linux" ]]; then
   mkdir -p "$DESKTOP_APPS_DIR" "$USER_DESKTOP_DIR"
-  ICON_FIELD="airlift-studio"
-  if [[ ! -f "$ICON_PATH" ]]; then
-    found_svg="$(find "$APP_DIR" -name "airlift-desktop.svg" 2>/dev/null | head -n1 || true)"
-    if [[ -z "$found_svg" ]]; then
-      found_svg="$(find "$APP_DIR" -name "airlift.svg" 2>/dev/null | head -n1 || true)"
-    fi
-    if [[ -n "$found_svg" ]]; then
-      mkdir -p "$ICON_DIR"
-      cp -f "$found_svg" "$ICON_PATH"
-    fi
-  fi
-  if [[ ! -f "$ICON_PNG_PATH" ]]; then
-    found_png="$(find "$APP_DIR" -name "airlift-desktop-256.png" 2>/dev/null | head -n1 || true)"
-    if [[ -z "$found_png" ]]; then
-      found_png="$(find "$APP_DIR" -name "favicon.png" 2>/dev/null | head -n1 || true)"
-    fi
-    if [[ -n "$found_png" ]]; then
-      mkdir -p "$ICON_PNG_DIR"
-      cp -f "$found_png" "$ICON_PNG_PATH"
-    fi
-  fi
-  if [[ ! -f "$ICON_PATH" ]]; then
-    ICON_FIELD="applications-development"
-  fi
+  install_linux_icons
 
   EXEC_ESCAPED="$(desktop_escape_exec "$INSTALLED_BIN")"
   cat > "$DESKTOP_ENTRY" <<EOF
