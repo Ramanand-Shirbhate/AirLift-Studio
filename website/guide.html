@@ -177,7 +177,22 @@
 
         <div class="code-block">
           <div class="code-block-bar">
-            <span>Linux offline uninstall &middot; macOS / Linux online uninstall</span>
+            <span>Linux offline uninstall (installed at ~/.local/bin/airlift-uninstall; supports --yes, --purge-data)</span>
+            <span class="copy-wrap">
+              <button type="button" class="copy-btn" command="--copy" commandfor="cmd-lin-uninst" aria-label="Copy Linux offline uninstall command">
+                <svg class="icon-copy" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                <svg class="icon-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>Copy</span>
+              </button>
+              <span class="copy-tip" role="status"></span>
+            </span>
+          </div>
+          <pre><code id="cmd-lin-uninst">airlift-uninstall</code></pre>
+        </div>
+
+        <div class="code-block">
+          <div class="code-block-bar">
+            <span>macOS / Linux example (with flag)</span>
             <span class="copy-wrap">
               <button type="button" class="copy-btn" command="--copy" commandfor="cmd-nix-uninst" aria-label="Copy macOS and Linux uninstall command">
                 <svg class="icon-copy" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
@@ -187,11 +202,7 @@
               <span class="copy-tip" role="status"></span>
             </span>
           </div>
-          <pre><code id="cmd-nix-uninst"># Linux (offline — installed at ~/.local/bin/airlift-uninstall; add --yes or --purge-data)
-airlift-uninstall
-
-# macOS / Linux (one-liner)
-curl -fsSL https://raw.githubusercontent.com/Ramanand-Shirbhate/AirLift-Studio/main/install.sh | bash -s -- --uninstall</code></pre>
+          <pre><code id="cmd-nix-uninst">curl -fsSL https://raw.githubusercontent.com/Ramanand-Shirbhate/AirLift-Studio/main/install.sh | bash -s -- --uninstall</code></pre>
         </div>
 
         <h3>Linux Serial &amp; WebKitGTK Prerequisites</h3>
