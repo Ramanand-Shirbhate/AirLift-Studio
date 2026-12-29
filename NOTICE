@@ -1,0 +1,46 @@
+AirLift Studio
+Copyright (C) 2026 Ramanand Shirbhate
+Official Repository: https://github.com/Ramanand-Shirbhate/AirLift-Studio
+Contact: mr.ramanand.no.1@gmail.com
+
+===============================================================================
+ATTRIBUTION & ORIGIN NOTICE
+===============================================================================
+
+AirLift Studio is licensed under the GNU Affero General Public License,
+Version 3 (GNU AGPL-3.0). See the LICENSE file for the complete license text.
+
+Any redistribution, fork, or derivative work of AirLift Studio — including
+modified versions of the desktop IDE, installer, firmware templates, or the
+`index.js` Cloudflare Worker gateway — MUST:
+
+  1. Retain this NOTICE file intact.
+  2. Preserve all original copyright and SPDX license notices.
+  3. Disclose the complete corresponding source code of any modified version
+     under the GNU AGPL-3.0 license (including network users interacting with
+     a modified server/gateway such as `index.js`).
+  4. Clearly state what changes were made relative to the original project.
+
+Notice on Trademarks and Branding:
+The GNU AGPL-3.0 license grants rights to the source code only. It does NOT
+grant permission to use the "AirLift Studio" name, logo, or official branding
+assets on forks, clones, or unofficial builds. See TRADEMARKS.md for details.
+
+===============================================================================
+THIRD-PARTY OPEN-SOURCE ACKNOWLEDGMENTS
+===============================================================================
+
+AirLift Studio builds upon and gratefully acknowledges the following
+open-source projects (each governed by its own respective license):
+
+  - Python (PSF License) — https://www.python.org/
+  - Flask (BSD-3-Clause License) — https://flask.palletsprojects.com/
+  - pywebview (BSD-3-Clause License) — https://pywebview.flowrl.com/
+  - CodeMirror 5 (MIT License) — https://codemirror.net/
+  - Tailwind CSS (MIT License) — https://tailwindcss.com/
+  - Phosphor Icons (MIT License) — https://phosphoricons.com/
+  - Inter & JetBrains Mono Fonts (SIL OFL 1.1)
+  - Arduino CLI (GPL-3.0-or-later) — https://arduino.github.io/arduino-cli/
+  - ESP32 Arduino Core (LGPL-2.1) — https://github.com/espressif/arduino-esp32
+  - ESP8266 Arduino Core (LGPL-2.1) — https://github.com/esp8266/Arduino
+  - ArduinoJson (MIT License) — https://arduinojson.org/

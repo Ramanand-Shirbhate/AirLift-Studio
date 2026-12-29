@@ -1,0 +1,237 @@
+            <!-- BOTTOM PANEL CONTAINER -->
+            <div class="w-full flex-shrink-0 z-20 flex flex-col">
+
+            <!-- DRAGGABLE RESIZER BAR (crisp 1px line with generous hit area) -->
+            <div id="panel-resizer" ondblclick="toggleBottomPanelSize()" class="w-full h-[5px] -mt-[2px] cursor-ns-resize bg-transparent hover:bg-ardTeal border-t border-ardBorder flex items-center justify-center transition-colors z-30 group select-none" title="Drag to resize panel (Double-click to maximize/restore)"></div>
+
+            <!-- BOTTOM PANEL -->
+            <div id="bottom-panel" class="w-full flex-none flex flex-col bg-ardPanel z-20" style="height: 240px; min-height: 110px; max-height: 75vh; overflow: hidden;">
+
+                <!-- Bottom Bar Header -->
+                <div class="flex items-center justify-between h-[32px] bg-ardBg px-2 border-b border-ardBorder select-none flex-shrink-0">
+                    <div class="flex items-center h-full gap-0.5">
+                        <button onclick="switchPanelTab('panel-out')" id="btn-panel-out" class="panel-tab flex items-center gap-1.5 px-2.5 h-full text-[11px] font-semibold uppercase tracking-wide text-ardTextMain border-b-2 border-ardTeal transition-colors">
+                            <i class="ph-bold ph-terminal-window text-xs text-ardTeal"></i>
+                            <span>Output</span>
+                            <span id="out-line-badge" class="ml-0.5 px-1.5 rounded text-[10px] font-mono tabular-nums bg-ardCard border border-ardBorder text-ardTextMuted">1</span>
+                        </button>
+                        <button onclick="switchPanelTab('panel-serial')" id="btn-panel-serial" class="panel-tab flex items-center gap-1.5 px-2.5 h-full text-[11px] font-semibold uppercase tracking-wide text-ardTextMuted hover:text-ardTextMain border-b-2 border-transparent transition-colors">
+                            <i class="ph-bold ph-waveform text-xs"></i>
+                            <span>Serial Monitor</span>
+                            <span id="serial-tab-dot" class="w-1.5 h-1.5 rounded-full bg-gray-500 ml-0.5" title="Disconnected"></span>
+                        </button>
+                        <button onclick="switchPanelTab('panel-plotter')" id="btn-panel-plotter" class="panel-tab flex items-center gap-1.5 px-2.5 h-full text-[11px] font-semibold uppercase tracking-wide text-ardTextMuted hover:text-ardTextMain border-b-2 border-transparent transition-colors">
+                            <i class="ph-bold ph-chart-line-up text-xs"></i>
+                            <span>Serial Plotter</span>
+                        </button>
+                    </div>
+                    <div class="flex items-center gap-1">
+                        <span id="output-spinner" class="hidden items-center gap-1.5 text-[11px] text-ardTeal font-mono bg-ardTeal/10 border border-ardTeal/30 px-2 py-0.5 rounded mr-1">
+                            <i class="ph-bold ph-spinner animate-spin"></i> Running...
+                        </span>
+                        <div id="output-filter-group" class="hidden md:flex items-center gap-0.5 mr-1" role="group" aria-label="Filter console output">
+                            <button type="button" onclick="setOutputFilter('all')" id="log-flt-all" class="log-filter-btn active px-1.5 py-0.5 rounded border border-ardBorder text-[10px] font-mono transition-colors">All</button>
+                            <button type="button" onclick="setOutputFilter('error')" id="log-flt-error" class="log-filter-btn px-1.5 py-0.5 rounded border border-ardBorder text-[10px] font-mono text-ardTextMuted hover:text-rose-400 transition-colors flex items-center gap-1">Errors <span id="out-err-badge" class="hidden px-1 rounded bg-rose-500/20 text-rose-400 tabular-nums">0</span></button>
+                            <button type="button" onclick="setOutputFilter('build')" id="log-flt-build" class="log-filter-btn px-1.5 py-0.5 rounded border border-ardBorder text-[10px] font-mono text-ardTextMuted hover:text-ardTextMain transition-colors">Build</button>
+                            <button type="button" onclick="setOutputFilter('deploy')" id="log-flt-deploy" class="log-filter-btn px-1.5 py-0.5 rounded border border-ardBorder text-[10px] font-mono text-ardTextMuted hover:text-ardTextMain transition-colors">Deploy</button>
+                            <button type="button" onclick="setOutputFilter('cli')" id="log-flt-cli" class="log-filter-btn px-1.5 py-0.5 rounded border border-ardBorder text-[10px] font-mono text-ardTextMuted hover:text-ardTextMain transition-colors">CLI</button>
+                        </div>
+                        <button onclick="copyActivePanelLogs()" class="w-6 h-6 rounded text-ardTextMuted hover:text-ardTextMain hover:bg-ardHover transition-colors flex items-center justify-center" title="Copy logs from active tab" aria-label="Copy logs">
+                            <i class="ph-bold ph-copy text-xs"></i>
+                        </button>
+                        <button onclick="clearCurrentPanel()" class="w-6 h-6 rounded text-ardTextMuted hover:text-rose-400 hover:bg-ardHover transition-colors flex items-center justify-center" title="Clear active panel" aria-label="Clear active panel">
+                            <i class="ph-bold ph-trash text-xs"></i>
+                        </button>
+                        <div class="h-3.5 w-px bg-ardBorder mx-0.5"></div>
+                        <button onclick="toggleBottomPanelCollapse()" id="btn-panel-collapse" class="w-6 h-6 rounded text-ardTextMuted hover:text-ardTextMain hover:bg-ardHover transition-colors flex items-center justify-center" title="Collapse / Restore Bottom Panel (Ctrl+J)" aria-label="Collapse or restore panel">
+                            <i class="ph-bold ph-caret-down text-xs" id="icon-panel-collapse"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Panel Content: Live Output Logs -->
+                <div id="panel-out" class="panel-content flex-1 p-2.5 overflow-y-auto font-mono text-xs text-[#d4d4d4] bg-[#141519] space-y-0.5 select-text min-h-0">
+                    <div data-cat="system" class="text-ardTextMuted">[System] AirLift Studio ready. Press Ctrl+Shift+P for commands or Ctrl+R to verify.</div>
+                </div>
+
+                <!-- Panel Content: Serial Monitor -->
+                <div id="panel-serial" class="panel-content flex-1 flex flex-col view-hidden bg-[#121316] min-h-0">
+                    <!-- Serial Control Toolbar -->
+                    <div class="flex flex-wrap items-center gap-1.5 px-2.5 py-1 border-b border-ardBorder bg-ardBg text-xs select-none flex-shrink-0">
+                        <!-- Mode Segmented Switch -->
+                        <div class="flex items-center p-0.5 rounded bg-ardPanel border border-ardBorder flex-shrink-0">
+                            <button id="serial-mode-usb" onclick="setSerialMode('usb')" class="px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 bg-ardTeal text-white transition-colors"><i class="ph-bold ph-usb"></i> USB</button>
+                            <button id="serial-mode-lan" onclick="setSerialMode('lan')" class="px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 text-ardTextMuted hover:text-ardTextMain transition-colors" title="Read Serial output of an ESP32/ESP8266 over Wi-Fi LAN"><i class="ph-bold ph-wifi-high"></i> LAN</button>
+                            <button id="serial-mode-wan" onclick="setSerialMode('wan')" class="px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 text-ardTextMuted hover:text-ardTextMain transition-colors" title="On-demand Pinggy WAN Serial bridge over the internet"><i class="ph-bold ph-globe"></i> WAN</button>
+                        </div>
+
+                        <!-- USB Controls -->
+                        <div id="serial-usb-controls" class="flex items-center gap-1.5">
+                            <select id="serial_port" class="flat-input text-[11px] py-1 px-2 rounded font-mono cursor-pointer w-40 truncate"></select>
+                            <button onclick="loadSerialPorts()" title="Refresh COM ports" class="w-6 h-6 flex items-center justify-center rounded border border-ardBorder bg-ardCard hover:bg-ardHover text-ardTextMuted hover:text-ardTeal transition-colors flex-shrink-0">
+                                <i class="ph-bold ph-arrows-clockwise text-xs"></i>
+                            </button>
+                            <select id="serial_baud" class="flat-input text-[11px] py-1 px-2 rounded font-mono cursor-pointer w-24">
+                                <option value="9600">9600 Bd</option>
+                                <option value="19200">19200 Bd</option>
+                                <option value="38400">38400 Bd</option>
+                                <option value="57600">57600 Bd</option>
+                                <option value="115200" selected>115200 Bd</option>
+                                <option value="230400">230400 Bd</option>
+                                <option value="460800">460800 Bd</option>
+                                <option value="921600">921600 Bd</option>
+                            </select>
+                        </div>
+
+                        <!-- LAN Wireless Controls -->
+                        <div id="serial-lan-controls" class="hidden items-center gap-1.5">
+                            <select id="wserial_device" class="flat-input text-[11px] py-1 px-2 rounded font-mono cursor-pointer w-44"><option value="">No live LAN nodes</option></select>
+                            <input type="text" id="wserial_ip" placeholder="or IP (192.168.4.1)" class="flat-input text-[11px] py-1 px-2 rounded font-mono w-36">
+                        </div>
+
+                        <!-- WAN Pinggy Controls -->
+                        <div id="serial-wan-controls" class="hidden items-center gap-1.5">
+                            <select id="wan_device" class="flat-input text-[11px] py-1 px-2 rounded font-mono cursor-pointer w-44"><option value="">Select registered node</option></select>
+                            <label class="flex items-center gap-1 text-[10px] text-ardTextMuted cursor-pointer" title="Use TLS over Pinggy (uncheck for ESP8266 low-RAM mode)">
+                                <input type="checkbox" id="wan_use_tls" checked> TLS
+                            </label>
+                            <button id="btn-wan-trigger-ota" type="button" onclick="triggerWanOtaNow()" class="hidden items-center gap-1 px-2 py-1 rounded border border-ardTeal/40 text-ardTeal bg-ardTeal/10 hover:bg-ardTeal/20 text-[10px] font-semibold">
+                                <i class="ph-bold ph-rocket-launch"></i> Trigger OTA Now
+                            </button>
+                        </div>
+
+                        <!-- Connect / Disconnect + Status -->
+                        <button id="btn-serial-connect" onclick="connectSerial()" class="flex items-center gap-1 px-2.5 py-1 rounded border border-emerald-500/40 text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 transition-colors font-medium text-[11px]">
+                            <i class="ph-bold ph-plug"></i> Connect
+                        </button>
+                        <button id="btn-serial-disconnect" onclick="disconnectSerial()" class="flex items-center gap-1 px-2.5 py-1 rounded border border-rose-500/40 text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 transition-colors font-medium text-[11px]" style="display:none;">
+                            <i class="ph-bold ph-plugs"></i> Disconnect
+                        </button>
+
+                        <span id="serial-status-pill" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-mono bg-ardPanel border border-ardBorder text-ardTextMuted">
+                            <span id="serial-status-dot" class="w-1.5 h-1.5 rounded-full bg-gray-500"></span>
+                            <span id="serial-status-text">Offline</span>
+                        </span>
+
+                        <div class="flex-1"></div>
+
+                        <span id="serial-rx-counter" class="text-[10px] font-mono tabular-nums text-ardTextMuted px-1.5 py-0.5 rounded bg-ardPanel border border-ardBorder" title="Received bytes">RX: 0 B</span>
+
+                        <label class="flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] text-ardTextMain cursor-pointer hover:bg-ardHover">
+                            <input type="checkbox" id="serial-autoscroll" checked> Autoscroll
+                        </label>
+                        <label class="flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] text-ardTextMain cursor-pointer hover:bg-ardHover">
+                            <input type="checkbox" id="serial-timestamps"> Timestamp
+                        </label>
+                    </div>
+
+                    <!-- WAN Live Status / Countdown Banner -->
+                    <div id="wan-status-banner" class="hidden px-2.5 py-1 border-b border-ardBorder bg-ardTeal/10 text-[11px] text-ardTextMain flex items-center justify-between gap-2 flex-shrink-0">
+                        <span id="wan-status-msg" class="font-mono truncate">Idle</span>
+                        <span id="wan-countdown-text" class="font-mono text-[10px] text-ardTeal tabular-nums flex-shrink-0"></span>
+                    </div>
+
+                    <!-- Serial Data Log View -->
+                    <div id="serial_out" class="flex-1 p-2.5 overflow-y-auto font-mono text-xs text-[#e0e2ec] leading-relaxed whitespace-pre-wrap select-text bg-[#101115] min-h-0" style="user-select: text; -webkit-user-select: text;"><div id="serial-empty-state" class="h-full flex flex-col items-center justify-center text-ardTextMuted select-none py-4 gap-1"><i class="ph-bold ph-waveform text-xl opacity-50"></i><span class="text-xs">No serial connection — select a COM port or LAN node and click Connect.</span></div></div>
+
+                    <!-- Serial Send Bar -->
+                    <div class="flex items-center gap-1.5 px-2.5 py-1 border-t border-ardBorder bg-ardBg flex-shrink-0">
+                        <span class="text-ardTeal font-mono font-bold text-xs select-none">&gt;</span>
+                        <input type="text" id="serial-input" placeholder="Message (Enter to send, ↑/↓ history)..." class="flat-input flex-1 px-2.5 py-1 rounded text-xs font-mono" onkeydown="handleSerialInputKey(event)">
+                        <select id="serial-line-ending" class="flat-input text-[11px] py-1 px-2 rounded font-mono cursor-pointer">
+                            <option value="
+
+">Both NL & CR</option>
+                            <option value="
+">Newline (
+)</option>
+                            <option value="
+">Carriage Return (
+)</option>
+                            <option value="">No line ending</option>
+                        </select>
+                        <button onclick="sendSerialCommand()" class="px-3 py-1 rounded bg-ardTeal hover:bg-[#00b8bc] text-white text-[11px] font-semibold transition-colors flex items-center gap-1">
+                            <i class="ph-bold ph-paper-plane-right"></i> Send
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Panel Content: Real-Time Serial Plotter -->
+                <div id="panel-plotter" class="panel-content flex-1 flex flex-col view-hidden bg-ardPanel min-h-0">
+                    <div class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1 border-b border-ardBorder bg-ardBg text-[11px] select-none flex-shrink-0">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <button type="button" id="btn-plotter-pause" onclick="togglePlotterPause()" class="px-2 py-0.5 rounded border border-ardBorder bg-ardCard hover:bg-ardHover text-ardTextMain flex items-center gap-1">
+                                <i class="ph-bold ph-pause text-[10px]" id="icon-plotter-pause"></i> <span id="lbl-plotter-pause">Pause</span>
+                            </button>
+                            <button type="button" onclick="clearPlotter()" class="px-2 py-0.5 rounded border border-ardBorder bg-ardCard hover:bg-ardHover text-ardTextMain flex items-center gap-1">
+                                <i class="ph-bold ph-eraser text-[10px]"></i> Clear
+                            </button>
+                            <select id="plotter-window" onchange="plotterMaxSamples = parseInt(this.value, 10) || 200; drawSerialPlotter();" class="flat-input py-0.5 px-1.5 rounded font-mono text-[10px]">
+                                <option value="100">100 pts</option>
+                                <option value="200" selected>200 pts</option>
+                                <option value="500">500 pts</option>
+                            </select>
+                            <button type="button" onclick="openSerialMonitorPanel()" class="px-2 py-0.5 rounded text-ardTeal hover:bg-ardHover text-[10px]">Configure Port...</button>
+                        </div>
+                        <div id="plotter-legend" class="flex flex-wrap items-center gap-2 font-mono text-[10px] text-ardTextMuted tabular-nums">
+                            <span>Waiting for numeric stream (e.g. <code class="text-ardTeal">temp:24.5,hum:60</code> or <code class="text-ardTeal">512 680</code>)...</span>
+                        </div>
+                    </div>
+                    <div class="flex-1 min-h-0 relative overflow-hidden bg-[#14161b]" id="plotter-canvas-wrap">
+                        <canvas id="serial-plotter-canvas" class="w-full h-full block"></canvas>
+                        <div id="plotter-empty-hint" class="absolute inset-0 flex flex-col items-center justify-center text-ardTextMuted pointer-events-none select-none gap-1">
+                            <i class="ph-bold ph-chart-line-up text-2xl opacity-40"></i>
+                            <span class="text-xs">Connect Serial Monitor (USB or LAN) to plot live numeric data</span>
+                            <span class="text-[10px] font-mono opacity-75">Supports CSV, space-separated, and Label:Value streams</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         ZONE 5: GLOBAL EDGE-TO-EDGE STATUS BAR (24px, always visible across all views)
+         ===================================================================== -->
+    <footer id="ide-status-bar" role="status" aria-label="IDE status bar">
+        <div class="flex items-center gap-1 min-w-0">
+            <!-- Board Selector (always visible!) -->
+            <div class="sb-item !px-1.5 hover:bg-ardHover" title="Active target board FQBN">
+                <i class="ph-bold ph-cpu text-ardTeal text-[11px] flex-shrink-0"></i>
+                <select id="board-selector" class="bg-transparent text-ardTextMain outline-none cursor-pointer text-[11px] font-medium" onchange="syncBoardSelectors(this.value); updateBreadcrumb();">
+                    <option value="esp32:esp32:esp32" class="bg-ardBg">ESP32 Dev Module</option>
+                    <option value="esp32:esp32:esp32cam" class="bg-ardBg">ESP32-CAM (AI Thinker)</option>
+                    <option value="esp32:esp32:esp32s2" class="bg-ardBg">ESP32-S2</option>
+                    <option value="esp32:esp32:esp32s3" class="bg-ardBg">ESP32-S3</option>
+                    <option value="esp32:esp32:esp32c3" class="bg-ardBg">ESP32-C3</option>
+                    <option value="esp8266:esp8266:nodemcuv2" class="bg-ardBg">NodeMCU 1.0 (ESP-12E)</option>
+                    <option value="esp8266:esp8266:generic" class="bg-ardBg">Generic ESP8266</option>
+                </select>
+            </div>
+            <span class="text-ardBorder">|</span>
+            <button type="button" onclick="toggleDropdown('fleet-dropdown', event)" class="sb-item min-w-0" title="Switch OTA deployment target">
+                <i class="ph-bold ph-broadcast text-ardTeal text-[11px] flex-shrink-0"></i>
+                <span id="status-target" class="font-mono text-[10px] truncate max-w-[160px]">DefaultFleet/fleet</span>
+            </button>
+            <span class="text-ardBorder hidden sm:inline">|</span>
+            <button type="button" onclick="openSerialMonitorPanel()" class="sb-item hidden sm:inline-flex" title="Open Serial Monitor">
+                <span id="sb-serial-dot" class="w-1.5 h-1.5 rounded-full bg-gray-500"></span>
+                <span id="sb-serial-label" class="font-mono text-[10px]">Serial Offline</span>
+            </button>
+            <span id="warmup-chip" class="hidden"></span>
+        </div>
+
+        <div class="flex items-center gap-1 flex-shrink-0 font-mono text-[10px] tabular-nums">
+            <span id="cursor-pos" class="sb-item">Ln 1, Col 1</span>
+            <span id="char-count" class="sb-item hidden md:inline-flex text-ardTextMuted">12 lines</span>
+            <span class="sb-item hidden lg:inline-flex text-ardTextMuted">UTF-8</span>
+            <span id="editor-mode-indicator" class="sb-item hidden sm:inline-flex text-ardTeal">C++ (Arduino)</span>
+            <span id="sb-autosave-status" class="sb-item hidden sm:inline-flex text-ardTextMuted" title="Workspace auto-save status">Saved</span>
+            <button type="button" onclick="cycleTheme()" id="sb-theme-btn" class="sb-item" title="Click to switch theme (Dark / Light / High Contrast)">
+                <i class="ph-bold ph-palette text-[10px]"></i>
+                <span id="sb-theme-label">Dark</span>
+            </button>
+        </div>
+    </footer>
+

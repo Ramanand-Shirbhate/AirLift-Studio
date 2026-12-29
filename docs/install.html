@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AirLift Studio Docs — Install & Cloud Setup</title>
+  <link rel="icon" type="image/svg+xml" href="assets/airlift.svg">
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/airlift.svg" alt="AirLift Studio" class="brand-logo">
+        <span>AirLift</span> Studio
+      </a>
+      <button id="mobile-menu-btn" class="mobile-menu-btn" type="button" aria-expanded="false" aria-controls="site-nav-links">Menu</button>
+      <nav id="site-nav-links" class="nav-links" aria-label="Documentation Navigation">
+        <a href="index.html">Overview</a>
+        <a href="install.html" aria-current="page">Install &amp; Setup</a>
+        <a href="guide.html">Features &amp; Guide</a>
+        <a href="query.html">Query &amp; Help</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="page-hero">
+      <div class="container">
+        <div class="eyebrow">Step-by-Step Setup</div>
+        <h1>Installation &amp; Cloud Setup Guide</h1>
+        <p class="lead">
+          Install AirLift Studio in one command — no cloning, unzipping, or manual setup — or follow the manual developer guide and cloud setup checklist below.
+        </p>
+      </div>
+    </section>
+
+    <section class="section-tight" style="border-bottom:1px solid var(--border);">
+      <div class="container">
+        <h2>Quick Install (1 Command)</h2>
+        <p>Downloads the latest verified release (SHA-256 checked), automatically falls back to building from source if needed, and creates Desktop &amp; app-menu shortcuts while preserving your saved devices and preferences on update.</p>
+
+        <div class="code-wrap">
+          <div class="code-head">
+            <span>Windows (PowerShell)</span>
+            <button class="copy-btn" type="button" data-copy="cmd-oneliner-win">Copy</button>
+          </div>
+          <pre><code id="cmd-oneliner-win">irm https://raw.githubusercontent.com/Ramanand-Shirbhate/AirLift-Studio/main/install.ps1 | iex</code></pre>
+        </div>
+
+        <div class="code-wrap" style="margin-top:12px;">
+          <div class="code-head">
+            <span>Linux &amp; macOS (Terminal)</span>
+            <button class="copy-btn" type="button" data-copy="cmd-oneliner-unix">Copy</button>
+          </div>
+          <pre><code id="cmd-oneliner-unix">curl -fsSL https://raw.githubusercontent.com/Ramanand-Shirbhate/AirLift-Studio/main/install.sh | bash</code></pre>
+        </div>
+
+        <div class="code-wrap" style="margin-top:12px;">
+          <div class="code-head">
+            <span>Optional Flags — Uninstall (keeps data) &amp; Build from Source</span>
+            <button class="copy-btn" type="button" data-copy="cmd-oneliner-flags">Copy</button>
+          </div>
+          <pre><code id="cmd-oneliner-flags"><span class="tok-cmt"># Windows — build from source / uninstall</span>
+&amp; ([scriptblock]::Create((irm https://raw.githubusercontent.com/Ramanand-Shirbhate/AirLift-Studio/main/install.ps1))) -FromSource
+&amp; ([scriptblock]::Create((irm https://raw.githubusercontent.com/Ramanand-Shirbhate/AirLift-Studio/main/install.ps1))) -Uninstall
+
+<span class="tok-cmt"># Linux &amp; macOS — build from source / uninstall</span>
+curl -fsSL https://raw.githubusercontent.com/Ramanand-Shirbhate/AirLift-Studio/main/install.sh | bash -s -- --from-source
+curl -fsSL https://raw.githubusercontent.com/Ramanand-Shirbhate/AirLift-Studio/main/install.sh | bash -s -- --uninstall</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="container">
+        <h2>1. Interactive Prerequisites Checklist</h2>
+        <p>Check items off as you go — your progress saves automatically in your browser.</p>
+        <div class="checklist">
+          <label class="check-item">
+            <input type="checkbox" data-check-id="prereq-py">
+            <div>
+              <strong>Python 3.10 or newer installed</strong>
+              <small>Verify with <code>python --version</code> (or <code>python3 --version</code> on macOS/Linux). On Windows, enable "Add Python to PATH".</small>
+            </div>
+          </label>
+          <label class="check-item">
+            <input type="checkbox" data-check-id="prereq-net">
+            <div>
+              <strong>Active internet connection for first setup</strong>
+              <small>Downloads Python packages, PyInstaller build deps, and the managed <code>arduino-cli</code> ESP32/ESP8266 cores.</small>
+            </div>
+          </label>
+          <label class="check-item">
+            <input type="checkbox" data-check-id="prereq-port">
+            <div>
+              <strong>Port 5050 available on localhost</strong>
+              <small>Used by the local Flask API and Google OAuth sign-in callback.</small>
+            </div>
+          </label>
+          <label class="check-item">
+            <input type="checkbox" data-check-id="prereq-usb">
+            <div>
+              <strong>Data-capable USB cable &amp; ESP32/ESP8266 board (for initial provisioning)</strong>
+              <small>Install CP210x or CH340 USB-UART drivers if your COM port does not appear in Device Manager.</small>
+            </div>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-tight" style="border-top:1px solid var(--border);">
+      <div class="container">
+        <h2>2. Install Python &amp; Launch the GUI Installer</h2>
+        <p>Pick your operating system below for the exact commands.</p>
+
+        <div class="tabs" role="tablist" aria-label="Operating system setup commands">
+          <button class="tab-btn" role="tab" id="tab-win" aria-selected="true" aria-controls="panel-win">Windows</button>
+          <button class="tab-btn" role="tab" id="tab-mac" aria-selected="false" aria-controls="panel-mac">macOS</button>
+          <button class="tab-btn" role="tab" id="tab-linux" aria-selected="false" aria-controls="panel-linux">Linux</button>
+        </div>
+
+        <div id="panel-win" class="tab-panel" role="tabpanel" aria-labelledby="tab-win">
+          <div class="code-wrap">
+            <div class="code-head">
+              <span>PowerShell (Windows 10 / 11)</span>
+              <button class="copy-btn" type="button" data-copy="cmd-win">Copy</button>
+            </div>
+            <pre><code id="cmd-win"><span class="tok-cmt"># 1. Install Python 3.11 (if not installed)</span>
+winget install Python.Python.3.11
+
+<span class="tok-cmt"># 2. Launch the AirLift Studio GUI Installer</span>
+python AirLift-Installer.py
+
+<span class="tok-cmt"># Optional: use classic terminal menu instead</span>
+python AirLift-Installer.py --cli</code></pre>
+          </div>
+          <p class="field-hint">Output binary: <code>dist\AirLift_Studio.exe</code> + Desktop shortcut <strong>AirLift Studio.lnk</strong>.</p>
+        </div>
+
+        <div id="panel-mac" class="tab-panel" role="tabpanel" aria-labelledby="tab-mac" hidden>
+          <div class="code-wrap">
+            <div class="code-head">
+              <span>Terminal (macOS)</span>
+              <button class="copy-btn" type="button" data-copy="cmd-mac">Copy</button>
+            </div>
+            <pre><code id="cmd-mac"><span class="tok-cmt"># 1. Install Python via Homebrew (if not installed)</span>
+brew install python
+
+<span class="tok-cmt"># 2. Launch the AirLift Studio GUI Installer</span>
+python3 AirLift-Installer.py
+
+<span class="tok-cmt"># Optional: CLI mode</span>
+python3 AirLift-Installer.py --cli</code></pre>
+          </div>
+          <p class="field-hint">Output bundle: <code>dist/AirLift_Studio.app</code> + Desktop shortcut.</p>
+        </div>
+
+        <div id="panel-linux" class="tab-panel" role="tabpanel" aria-labelledby="tab-linux" hidden>
+          <div class="code-wrap">
+            <div class="code-head">
+              <span>Terminal (Ubuntu / Debian / Fedora / Arch)</span>
+              <button class="copy-btn" type="button" data-copy="cmd-linux">Copy</button>
+            </div>
+            <pre><code id="cmd-linux"><span class="tok-cmt"># Debian / Ubuntu</span>
+sudo apt update &amp;&amp; sudo apt install -y python3 python3-pip python3-venv python3-tk
+
+<span class="tok-cmt"># Fedora</span>
+sudo dnf install -y python3 python3-pip python3-tkinter
+
+<span class="tok-cmt"># Arch Linux</span>
+sudo pacman -S --noconfirm python python-pip tk
+
+<span class="tok-cmt"># Launch the GUI Installer</span>
+python3 AirLift-Installer.py</code></pre>
+          </div>
+          <p class="field-hint">The installer also auto-installs GTK / WebKit2 libraries required by PyWebview on Linux. Output binary: <code>dist/AirLift_Studio</code> + Desktop <code>.desktop</code> launcher.</p>
+        </div>
+
+        <div class="grid-4" style="margin-top:20px;">
+          <div class="card">
+            <div class="badge badge-teal" style="margin-bottom:8px;">GUI Step 1</div>
+            <h3>Pre-flight Checks</h3>
+            <p>The installer immediately inspects Python 3.10+, <code>venv</code>, compiled app status, and port <code>5050</code>.</p>
+          </div>
+          <div class="card">
+            <div class="badge badge-teal" style="margin-bottom:8px;">GUI Step 2</div>
+            <h3>Click Install &amp; Compile</h3>
+            <p>Creates an isolated <code>venv</code>, installs <code>requirements.txt</code> packages, and compiles via PyInstaller.</p>
+          </div>
+          <div class="card">
+            <div class="badge badge-teal" style="margin-bottom:8px;">GUI Step 3</div>
+            <h3>Live Progress &amp; Logs</h3>
+            <p>Watch every pip &amp; PyInstaller line live inside the dark activity log with one-click Copy.</p>
+          </div>
+          <div class="card">
+            <div class="badge badge-green" style="margin-bottom:8px;">GUI Step 4</div>
+            <h3>Auto-Launch</h3>
+            <p>Creates your Desktop shortcut and opens AirLift Studio automatically when the build completes.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-tight" style="border-top:1px solid var(--border);">
+      <div class="container">
+        <h2>3. Cloud &amp; Environment Setup (<code>.env</code> / Settings UI)</h2>
+        <p>AirLift Studio works locally on your LAN out of the box. For remote internet-wide OTA, multi-computer sync, and team collaboration, configure these services in <strong>Settings</strong> (or directly inside <code>.env</code>).</p>
+
+        <div class="grid-2" style="margin-top:16px;">
+          <div class="card">
+            <h3>Cloudflare R2 (Private Storage)</h3>
+            <p>Create a <strong>private</strong> R2 bucket (default name: <code>wifey-firmware</code>). Generate an S3 API token with Read &amp; Write permissions. Devices never access the bucket directly — AirLift issues short-lived pre-signed URLs.</p>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <span class="badge">R2_ACCOUNT_ID</span>
+              <span class="badge">R2_ACCESS_KEY</span>
+              <span class="badge">R2_SECRET_KEY</span>
+              <span class="badge">R2_BUCKET</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Cloudflare Worker Gateway (Optional)</h3>
+            <p>Deploy <code>index.js</code> using <code>wrangler.toml</code> to expose static manifests, multi-tenant DB sync, and collaboration mailboxes with proper <code>Content-Length</code> headers for ESP32/ESP8266 OTA.</p>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <span class="badge">WORKER_BASE_URL</span>
+              <span class="badge">FIRMWARE_BUCKET binding</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Ngrok Static Domain</h3>
+            <p>Give your local Flask server on port <code>5050</code> a permanent HTTPS URL so field devices always reach <code>/api/manifest</code> from anywhere without re-flashing.</p>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <span class="badge">NGROK_STATIC_DOMAIN</span>
+              <span class="badge">NGROK_AUTHTOKEN</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Google OAuth 2.0</h3>
+            <p>Create an OAuth Desktop/Web client with redirect URI <code>http://127.0.0.1:5050/api/auth/callback</code>. Powers multi-tenant cloud sync and team collaboration.</p>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <span class="badge">GOOGLE_CLIENT_ID</span>
+              <span class="badge">GOOGLE_CLIENT_SECRET</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="code-wrap" style="margin-top:20px;">
+          <div class="code-head">
+            <span>Sample .env configuration</span>
+            <button class="copy-btn" type="button" data-copy="sample-env">Copy</button>
+          </div>
+          <pre><code id="sample-env">NGROK_STATIC_DOMAIN=your-domain.ngrok-free.app
+NGROK_AUTHTOKEN=your_ngrok_authtoken
+R2_ACCOUNT_ID=your_cloudflare_account_id
+R2_ACCESS_KEY=your_r2_access_key_id
+R2_SECRET_KEY=your_r2_secret_access_key
+R2_BUCKET=wifey-firmware
+WORKER_BASE_URL=https://airlift-gateway.your-subdomain.workers.dev
+GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=your-client-secret</code></pre>
+        </div>
+
+        <div class="callout">
+          <strong>Live Health Pills in Settings:</strong> Open the <em>Settings</em> view inside AirLift Studio to confirm green <strong>Ready</strong> pills for Arduino CLI, Cloudflare R2, Worker Gateway, Ngrok Tunnel, and Google OAuth. Every secret input includes a show/hide eye toggle.
+        </div>
+
+        <div class="callout callout-warn">
+          <strong>Firewall Tip for LAN Discovery:</strong> Allow inbound UDP port <code>53535</code> (device beacons) and local HTTP port <code>5050</code> so ESP32/ESP8266 boards on your Wi-Fi show up live and download firmware 10x faster over LAN.
+        </div>
+      </div>
+    </section>
+
+    <section class="section-tight" style="border-top:1px solid var(--border);">
+      <div class="container">
+        <h2>4. Running From Source &amp; Secure Uninstall</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3>Developer Source Mode</h3>
+            <p>Want to tweak <code>app.py</code> directly without rebuilding the executable? Run inside the virtual environment:</p>
+            <div class="code-wrap" style="margin-bottom:0;">
+              <div class="code-head">
+                <span>Run app.py directly</span>
+                <button class="copy-btn" type="button" data-copy="dev-run">Copy</button>
+              </div>
+              <pre><code id="dev-run"><span class="tok-cmt"># Windows</span>
+.\venv\Scripts\python.exe app.py
+
+<span class="tok-cmt"># macOS / Linux</span>
+./venv/bin/python app.py</code></pre>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Clean Uninstaller</h3>
+            <p>Click <strong>Uninstall App</strong> in <code>AirLift-Installer.py</code> (or option <code>4</code> in <code>--cli</code> mode). No Google sign-in is required:</p>
+            <ol style="margin:0;padding-left:18px;color:var(--text-muted);font-size:0.9rem;">
+              <li>Type <code>DELETE</code> in all caps to confirm.</li>
+              <li>All local files (<code>airlift_db.json</code>, <code>.env</code>, <code>venv/</code>, <code>build/</code>, <code>dist/</code>, caches, AppData, and Desktop/Start Menu shortcuts) are removed automatically.</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div><strong>AirLift Studio</strong> — Installation &amp; Cloud Setup Guide</div>
+      <div class="footer-links">
+        <a href="index.html">Overview</a>
+        <a href="install.html">Install &amp; Setup</a>
+        <a href="guide.html">Features &amp; Guide</a>
+        <a href="query.html">Query &amp; Help</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="assets/site.js"></script>
+</body>
+</html>

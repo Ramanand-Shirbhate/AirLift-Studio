@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light">
+  <script>
+    try {
+      var t = localStorage.getItem('airlift-site-theme') || 'light';
+      document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+      var m = document.querySelector('meta[name="color-scheme"]');
+      if (m) m.setAttribute('content', t === 'dark' ? 'dark' : 'light');
+    } catch (e) {}
+  </script>
+  <title>User Guide — AirLift Studio</title>
+  <meta name="description" content="Complete user guide for AirLift Studio v2.0.0: installation, uninstall flags, first USB flash, 5-slot modular v5 runtime, deep sleep, Pinggy WAN Serial, multi-PC transfers, shortcuts, and troubleshooting.">
+  <meta property="og:title" content="User Guide — AirLift Studio">
+  <meta property="og:description" content="Step-by-step documentation for installing and operating AirLift Studio v2.0.0 on Windows, macOS, and Linux.">
+  <meta property="og:type" content="article">
+  <meta property="og:image" content="/assets/airlift-icon-256.png">
+  <link rel="icon" type="image/svg+xml" href="/assets/airlift.svg">
+  <link rel="icon" type="image/png" href="/assets/airlift-icon-256.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap">
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-nav">
+    <div class="container nav-inner">
+      <a class="brand-link" href="/" aria-label="AirLift Studio Home">
+        <img src="/assets/airlift.svg" alt="" width="28" height="28" class="brand-logo">
+        <span class="brand-wordmark">AirLift Studio</span>
+        <span class="version-pill">v2.0.0</span>
+      </a>
+      <div class="nav-right">
+        <nav id="primary-nav-links" class="nav-links" aria-label="Primary">
+          <a href="/guide" aria-current="page">Guide</a>
+          <a href="/license">License</a>
+          <a href="/privacy">Privacy</a>
+          <a href="https://github.com/Ramanand-Shirbhate/AirLift-Studio" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </nav>
+        <button type="button" class="theme-toggle" data-theme-toggle aria-label="Switch to dark theme" aria-pressed="false">
+          <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+        <button type="button" class="nav-mobile-toggle" data-mobile-nav-toggle aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="primary-nav-links">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <section class="page-header">
+    <div class="container">
+      <h1>User Guide</h1>
+      <div class="page-meta">
+        <span>AirLift Studio v2.0.0</span>
+        <span>&middot;</span>
+        <span>Firmware Template v5</span>
+        <span>&middot;</span>
+        <span>Windows &middot; macOS &middot; Linux</span>
+      </div>
+      <p class="page-lead">
+        Complete reference for installing, provisioning your first ESP32 or ESP8266, configuring the 5-slot modular OTA runtime, and managing wireless serial and multi-PC fleets.
+      </p>
+    </div>
+  </section>
+
+  <main id="main" class="container doc-layout">
+    <aside class="doc-sidebar" aria-label="On this page">
+      <p class="doc-sidebar-label">On this page</p>
+      <nav>
+        <a href="#install">1. Install &amp; Uninstall</a>
+        <a href="#quickstart">2. First Flash (3 Steps)</a>
+        <a href="#runtime">3. 5-Slot Modular Runtime</a>
+        <a href="#serial">4. Wireless Serial &amp; Plotter</a>
+        <a href="#multipc">5. Multi-PC &amp; Collaboration</a>
+        <a href="#troubleshooting">6. Shortcuts &amp; Troubleshooting</a>
+      </nav>
+    </aside>
+
+    <article class="prose">
+      <!-- 1. Installation & Uninstall -->
+      <section id="install">
+        <h2>1. Installation &amp; Uninstall</h2>
+        <p>Install AirLift Studio in one command without cloning Git manually. Both scripts verify <code>SHA256SUMS.txt</code> against published GitHub Releases and automatically fall back to building from source if no prebuilt asset matches your system.</p>
+
+        <h3>Windows (PowerShell)</h3>
+        <div class="code-block">
+          <div class="code-block-bar">
+            <span>PowerShell</span>
+            <span class="copy-wrap">
+              <button type="button" class="copy-btn" command="--copy" commandfor="cmd-win-inst" aria-label="Copy Windows install command">
+                <svg class="icon-copy" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                <svg class="icon-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>Copy</span>
+              </button>
+              <span class="copy-tip" role="status"></span>
+            </span>
+          </div>
+          <pre><code id="cmd-win-inst">irm https://raw.githubusercontent.com/Ramanand-Shirbhate/AirLift-Studio/main/install.ps1 | iex</code></pre>
+        </div>
+
+        <h3>macOS &amp; Linux (Terminal)</h3>
+        <div class="code-block">
+          <div class="code-block-bar">
+            <span>Bash</span>
+            <span class="copy-wrap">
+              <button type="button" class="copy-btn" command="--copy" commandfor="cmd-nix-inst" aria-label="Copy macOS and Linux install command">
+                <svg class="icon-copy" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                <svg class="icon-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>Copy</span>
+              </button>
+              <span class="copy-tip" role="status"></span>
+            </span>
+          </div>
+          <pre><code id="cmd-nix-inst">curl -fsSL https://raw.githubusercontent.com/Ramanand-Shirbhate/AirLift-Studio/main/install.sh | bash</code></pre>
+        </div>
+
+        <h3>Source Build &amp; Uninstall Flags</h3>
+        <p>User data (fleets, settings, encrypted secrets) is preserved by default on updates and uninstalls. Pass <code>-PurgeData</code> or <code>--purge-data</code> only if you want to remove local data permanently.</p>
+        <div class="table-wrap">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th>Action</th>
+                <th>Windows PowerShell</th>
+                <th>macOS / Linux Bash</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Build from source</td>
+                <td><code>-FromSource</code></td>
+                <td><code>--from-source</code></td>
+              </tr>
+              <tr>
+                <td>Uninstall (keep data)</td>
+                <td><code>-Uninstall</code></td>
+                <td><code>--uninstall</code></td>
+              </tr>
+              <tr>
+                <td>Delete saved data too</td>
+                <td><code>-Uninstall -PurgeData</code></td>
+                <td><code>--uninstall --purge-data</code></td>
+              </tr>
+              <tr>
+                <td>Skip auto-launch</td>
+                <td><code>-NoLaunch</code></td>
+                <td><code>--no-launch</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="code-block">
+          <div class="code-block-bar">
+            <span>Windows PowerShell example (with flag)</span>
+            <span class="copy-wrap">
+              <button type="button" class="copy-btn" command="--copy" commandfor="cmd-win-uninst" aria-label="Copy Windows uninstall command">
+                <svg class="icon-copy" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                <svg class="icon-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>Copy</span>
+              </button>
+              <span class="copy-tip" role="status"></span>
+            </span>
+          </div>
+          <pre><code id="cmd-win-uninst">&amp; ([scriptblock]::Create((irm https://raw.githubusercontent.com/Ramanand-Shirbhate/AirLift-Studio/main/install.ps1))) -Uninstall</code></pre>
+        </div>
+
+        <div class="code-block">
+          <div class="code-block-bar">
+            <span>macOS / Linux example (with flag)</span>
+            <span class="copy-wrap">
+              <button type="button" class="copy-btn" command="--copy" commandfor="cmd-nix-uninst" aria-label="Copy macOS and Linux uninstall command">
+                <svg class="icon-copy" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                <svg class="icon-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>Copy</span>
+              </button>
+              <span class="copy-tip" role="status"></span>
+            </span>
+          </div>
+          <pre><code id="cmd-nix-uninst">curl -fsSL https://raw.githubusercontent.com/Ramanand-Shirbhate/AirLift-Studio/main/install.sh | bash -s -- --uninstall</code></pre>
+        </div>
+
+        <h3>Linux Serial &amp; WebKitGTK Prerequisites</h3>
+        <div class="code-block">
+          <div class="code-block-bar">
+            <span>Ubuntu / Debian &middot; Fedora &middot; Arch</span>
+            <span class="copy-wrap">
+              <button type="button" class="copy-btn" command="--copy" commandfor="cmd-lin-deps" aria-label="Copy Linux serial group command">
+                <svg class="icon-copy" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                <svg class="icon-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>Copy</span>
+              </button>
+              <span class="copy-tip" role="status"></span>
+            </span>
+          </div>
+          <pre><code id="cmd-lin-deps"># Serial port access (use 'uucp' instead of 'dialout' on Arch; re-login after)
+sudo usermod -aG dialout "$USER"
+
+# WebKitGTK desktop window runtime (pick your distro):
+sudo apt install python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1     # Debian / Ubuntu
+sudo dnf install python3-gobject gtk3 webkit2gtk4.1               # Fedora
+sudo pacman -S python-gobject gtk3 webkit2gtk-4.1                 # Arch</code></pre>
+        </div>
+        <p><strong>Windows USB drivers:</strong> For initial USB provisioning only, ensure Silicon Labs <strong>CP210x</strong> or WCH <strong>CH340</strong> serial drivers are installed if your board does not appear under COM ports.</p>
+      </section>
+
+      <!-- 2. First Flash in 3 Steps -->
+      <section id="quickstart">
+        <h2>2. First Flash in 3 Steps</h2>
+        <ol>
+          <li><strong>Launch &amp; choose your mode:</strong> On first start, AirLift Studio automatically installs <code>arduino-cli</code>, the <code>esp32:esp32</code> and <code>esp8266:esp8266</code> cores, and <code>ArduinoJson</code>. Select <strong>Continue Offline (LAN Mode)</strong> for local-only Wi-Fi operation, or <strong>Sign in with Google</strong> for optional multi-PC Cloud Sync and collaboration.</li>
+          <li><strong>One-time USB provisioning:</strong> Plug your board in over USB, open <strong>Direct USB Provisioning</strong> from the left activity bar, choose your serial port, board FQBN, Fleet, Device ID, and Wi-Fi credentials, then click <strong>Compile &amp; Provision via USB</strong>. Identity (<code>device_token</code>, <code>device_id</code>, <code>fleet_id</code>) and Wi-Fi credentials are written into ESP32 NVS (<code>airlift_prefs</code>) or ESP8266 EEPROM (<code>AL40</code> + checksum).</li>
+          <li><strong>Edit &amp; deploy wirelessly (<code>Ctrl+U</code>):</strong> Unplug USB, edit your sketch (including multi-file <code>.h</code>/<code>.cpp</code> tabs), pick your Runtime Profile preset if desired, and press <strong><code>Ctrl+U</code></strong> (or click <strong>Deploy OTA</strong>). Verified chunks stream with SHA-256 checking and automatic post-reboot confirmation.</li>
+        </ol>
+
+        <figure class="diagram-frame">
+          <img src="/assets/ota-packet-flow.svg" alt="AirLift Studio v5 authenticated OTA, UDP beacon, and wireless serial packet flow diagram">
+          <figcaption class="diagram-caption">Authenticated OTA, hashed UDP :53535 discovery, HMAC nudges, and TCP :2323 wireless serial flow.</figcaption>
+        </figure>
+      </section>
+
+      <!-- 3. 5-Slot Modular Runtime -->
+      <section id="runtime">
+        <h2>3. The 5-Slot Modular Runtime (Template v5)</h2>
+        <p>Open the <strong>Runtime Profile</strong> popover in the IDE toolbar to configure 5 independent slots that compile into preprocessor <code>#define</code> flags:</p>
+        <ul>
+          <li><strong>Slot 1 &mdash; Auto Offline / Online Detection + Boot Mode:</strong> Scans your main sketch and companion <code>.ino</code>/<code>.pde</code>/<code>.h</code>/<code>.hpp</code>/<code>.cpp</code>/<code>.c</code> files (with comments stripped) for Wi-Fi and networking APIs. Override manually with <code>Force Offline</code> or <code>Force Online</code>. For offline projects, choose <strong>Instant Boot</strong> (runs a temporary FreeRTOS check task on <strong>Core 0</strong> on dual-core ESP32 chips so <code>setup()</code> starts with 0 ms lag) or <strong>100% Max RAM</strong> (checks before line 1 of <code>setup()</code>, then executes <code>WiFi.disconnect(true)</code> + <code>WiFi.mode(WIFI_OFF)</code>).</li>
+          <li><strong>Slot 2 &mdash; Update Ping Schedule:</strong> Choose <strong>Boot / Manual Only</strong> (<code>AIRLIFT_PING_ENABLED=0</code>, timers compiled out) or any interval in <strong>Seconds, Minutes, Hours, Days, or Months</strong> using overflow-safe 64-bit timers (<code>esp_timer_get_time()</code> on ESP32; 64-bit millis accumulator on ESP8266).</li>
+          <li><strong>Slot 3 &mdash; Deep Sleep Ready:</strong> Persists elapsed sleep duration in <code>RTC_DATA_ATTR</code> (ESP32) or RTC memory + EEPROM (ESP8266) so normal timer wakeups skip Wi-Fi in under 1 ms. Use the built-in helper API in your sketch: <code>AirLift.deepSleep(seconds)</code>, <code>AirLift.checkNow()</code>, and <code>AirLift.isWifiActive()</code>.</li>
+          <li><strong>Slot 4 &mdash; Overlapping Wireless &amp; Live Tools:</strong> Combine <strong>LAN OTA</strong> (<code>UDP :53535</code>), <strong>Cloud OTA</strong> (HTTPS + pinned Root CAs), <strong>LAN Wireless Serial</strong> (<code>TCP :2323</code>), and <strong>Pinggy WAN Serial</strong> freely. TLS Root CAs and NTP sync (<code>AIRLIFT_HAS_TLS</code>) are compiled in only when Cloud OTA or WAN Serial is enabled.</li>
+          <li><strong>Slot 5 &mdash; Board-Aware Built-in LED:</strong> Selects safe defaults automatically &mdash; including <strong>ESP32-CAM GPIO <code>33</code> active-low</strong> (never the blinding GPIO <code>4</code> flash) and <code>RGB_BUILTIN</code> on S2/S3/C3 &mdash; or accepts a custom GPIO override. Releases the pin after offline Wi-Fi shutdown.</li>
+        </ul>
+
+        <div class="callout">
+          <strong>Physical BOOT Button Escape Hatch:</strong> Hold the board's <code>BOOT</code> button LOW for more than <strong>300 ms</strong> during reset (<code>GPIO 0</code> on most boards, <code>GPIO 9</code> on ESP32-C3) to force an immediate OTA check &mdash; even in boot-only or deep-sleep builds.
+        </div>
+
+        <figure class="diagram-frame">
+          <img src="/assets/ui-layout-map.svg" alt="AirLift Studio IDE layout wireframe showing menu bar, toolbar, sidebar, editor, bottom panel, and overlays">
+          <figcaption class="diagram-caption">AirLift Studio IDE workspace zones, overlays, and docked bottom panels.</figcaption>
+        </figure>
+      </section>
+
+      <!-- 4. Wireless Serial & Plotter -->
+      <section id="serial">
+        <h2>4. Wireless Serial (LAN &amp; Pinggy WAN) &amp; Plotter</h2>
+        <h3>LAN Wireless Serial (<code>TCP :2323</code>)</h3>
+        <p>Switch the Serial Monitor tab to <strong>LAN</strong> and select a registered device. On connect, the board sends <code>AIRLIFT_CHALLENGE &lt;nonce&gt;</code>; AirLift Studio responds within 3 seconds using constant-time <code>hmac_sha256(device_token, "wserial:" + nonce)</code>. Unauthenticated clients are disconnected immediately with zero serial data leaked.</p>
+
+        <h3>On-Demand Pinggy WAN Serial</h3>
+        <p>When a board is on a remote network, enable <strong>WAN Serial</strong> in the Runtime Profile and connect from the Serial Monitor:</p>
+        <ul>
+          <li><strong>Zero signup, 3-tier waterfall:</strong> Tries OS OpenSSH (<code>tlstcp@free.pinggy.io:443</code>), falls back to <code>tcp@free.pinggy.io:443</code>, and finally downloads the standalone <code>pinggy</code> helper binary into <code>DATA_DIR/bin/</code> if OpenSSH is absent.</li>
+          <li><strong>Isolated ports only:</strong> Binds strictly to dedicated localhost bridges (<code>5055</code> primary, <code>5056</code> rollover) with reverse HMAC <code>AIRLIFT_WAN_CHALLENGE</code> / <code>AIRLIFT_WAN_AUTH</code>. <strong>Flask port <code>5050</code> is never exposed.</strong></li>
+          <li><strong>10-minute expiring leases &amp; 52-minute rollover:</strong> Cloud session pointers expire automatically after 10 minutes (refreshed every 5 minutes while open). At minute 52, the IDE opens a replacement tunnel on the alternate port, sends a signed <code>AIRLIFT_MIGRATE</code> line, waits for the board to reconnect, and only then closes the old tunnel.</li>
+        </ul>
+
+        <h3>Canvas Serial Plotter (<code>Ctrl+Shift+L</code>)</h3>
+        <p>Stream labeled values (<code>temp:24.5,hum:60.2</code>), CSV, or whitespace-separated numbers over USB, LAN, or WAN serial to plot live multi-channel waveforms on the built-in HTML5 Canvas plotter.</p>
+      </section>
+
+      <!-- 5. Multi-PC & Team Collaboration -->
+      <section id="multipc">
+        <h2>5. Multi-PC Transfers &amp; Team Collaboration</h2>
+        <h3>Keeping Wi-Fi Safe Across PCs (<code>UPDATE_WIFI</code>)</h3>
+        <p>During OTA builds, <strong>Include &amp; update Wi-Fi credentials in OTA builds</strong> defaults to <strong>off</strong> (<code>UPDATE_WIFI=0</code>). Deploying from PC 2 updates firmware cleanly while preserving the Wi-Fi credentials provisioned earlier on PC 1. USB provisioning always writes Wi-Fi credentials (<code>UPDATE_WIFI=1</code>).</p>
+
+        <h3>Encrypted Offline Transfer (<code>.airlift-backup</code>)</h3>
+        <p>In <strong>Fleet &amp; Device Registry</strong> or <strong>Preferences</strong>, click <strong>Export Devices</strong> to save fleets and device tokens into a passphrase-encrypted <code>.airlift-backup</code> file (<code>PBKDF2-SHA256</code> 200,000 iterations + <code>AES-256-GCM</code>). OAuth tokens and Wi-Fi passwords are never included. Import on another PC to manage the same boards offline.</p>
+
+        <h3>Team Collaboration (Cloud Mode)</h3>
+        <p>When signed in with Google in Cloud Mode, teammates can look up your catalog by email and request time-limited access to all fleets, a single fleet, or one node. Owners can approve, deny, extend, or revoke grants at any time.</p>
+      </section>
+
+      <!-- 6. Shortcuts & Troubleshooting -->
+      <section id="troubleshooting">
+        <h2>6. Keyboard Shortcuts, Firewall Ports &amp; Troubleshooting</h2>
+
+        <div class="table-wrap">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th>Shortcut</th>
+                <th>Action</th>
+                <th>Shortcut</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>Ctrl+K</code> / <code>Ctrl+Shift+P</code></td>
+                <td>Command Palette</td>
+                <td><code>Ctrl+Shift+M</code></td>
+                <td>Serial Monitor</td>
+              </tr>
+              <tr>
+                <td><code>Ctrl+R</code></td>
+                <td>Verify / Compile</td>
+                <td><code>Ctrl+Shift+L</code></td>
+                <td>Serial Plotter</td>
+              </tr>
+              <tr>
+                <td><code>Ctrl+U</code></td>
+                <td>Deploy OTA Update</td>
+                <td><code>Ctrl+B</code></td>
+                <td>Library Manager</td>
+              </tr>
+              <tr>
+                <td><code>Ctrl+T</code></td>
+                <td>Auto Format Code</td>
+                <td><code>Ctrl+J</code></td>
+                <td>Toggle Bottom Panel</td>
+              </tr>
+              <tr>
+                <td><code>Ctrl+F</code></td>
+                <td>Find in Active File</td>
+                <td><code>Ctrl+,</code></td>
+                <td>Preferences &amp; Cloud</td>
+              </tr>
+              <tr>
+                <td><code>Ctrl+Shift+F</code></td>
+                <td>Search Across Sketch</td>
+                <td><code>Alt+Z</code></td>
+                <td>Toggle Word Wrap</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Local Firewall Ports (LAN Mode)</h3>
+        <ul>
+          <li><strong>UDP <code>53535</code></strong> &mdash; Hashed discovery beacons and HMAC-signed dynamic-IP update nudges.</li>
+          <li><strong>TCP <code>5050</code></strong> &mdash; Local IDE &amp; LAN firmware pull server (admin routes locked to loopback + per-launch <code>SESSION_TOKEN</code>; device routes require <code>Bearer device_token</code>).</li>
+          <li><strong>TCP <code>2323</code></strong> &mdash; Outbound connection from PC to board for LAN Wireless Serial.</li>
+        </ul>
+
+        <h3>Common Fixes</h3>
+        <ul>
+          <li><strong><code>Permission denied</code> on <code>/dev/ttyUSB0</code>:</strong> Add your user to <code>dialout</code> (or <code>uucp</code> on Arch), then log out and back in.</li>
+          <li><strong><code>Unauthorized: invalid device token</code>:</strong> The PC's database does not match the board's token. Reflash once over USB or import PC 1's <code>.airlift-backup</code>.</li>
+          <li><strong><code>SHA-256 mismatch! Aborting update.</code>:</strong> The board called <code>Update.abort()</code> and stayed on the previous working firmware. Check Wi-Fi stability and re-deploy.</li>
+          <li><strong><code>ESP32-CAM</code> blinding white flash:</strong> Keep Slot 5 LED Pin set to <code>auto</code> so AirLift maps to <strong>GPIO <code>33</code></strong> (active-low), not GPIO <code>4</code>.</li>
+          <li><strong>Worker returns <code>HTTP 413</code> / <code>400</code> on upload:</strong> Firmware binaries must be between <code>4096 B</code> and <code>6 MB</code> with valid <code>0xE9</code> or <code>0x1F8B</code> magic bytes.</li>
+        </ul>
+      </section>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="brand-link" href="/">
+            <img src="/assets/airlift.svg" alt="" width="24" height="24" class="brand-logo">
+            <span class="brand-wordmark">AirLift Studio</span>
+          </a>
+          <p>Copyright &copy; 2026 Ramanand Shirbhate &middot; Built for ESP32 &amp; ESP8266. Cross-platform desktop IDE with modular Pull-OTA.</p>
+        </div>
+
+        <div class="footer-col">
+          <h3>Documentation</h3>
+          <ul>
+            <li><a href="/guide">User Guide</a></li>
+            <li><a href="https://github.com/Ramanand-Shirbhate/AirLift-Studio/blob/main/ARCHITECTURE.md" target="_blank" rel="noopener noreferrer">Architecture</a></li>
+            <li><a href="https://github.com/Ramanand-Shirbhate/AirLift-Studio/releases" target="_blank" rel="noopener noreferrer">Releases</a></li>
+            <li><a href="https://github.com/Ramanand-Shirbhate/AirLift-Studio/issues" target="_blank" rel="noopener noreferrer">Issues &amp; Support</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3>Legal</h3>
+          <ul>
+            <li><a href="/privacy">Privacy Policy</a></li>
+            <li><a href="/terms">Terms of Service</a></li>
+            <li><a href="/license">GNU AGPL-3.0 &amp; Trademarks</a></li>
+            <li><a href="mailto:mr.ramanand.no.1@gmail.com">mr.ramanand.no.1@gmail.com</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>AirLift Studio v2.0.0 &middot; Firmware Template v5</span>
+        <span>Zero analytics &middot; Zero ad trackers</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/site.js" defer></script>
+</body>
+</html>

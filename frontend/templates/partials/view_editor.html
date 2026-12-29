@@ -1,0 +1,107 @@
+                <!-- VIEW 1: CODE EDITOR -->
+                <main id="view-editor" class="flex-1 flex flex-col overflow-hidden min-h-0">
+                    <!-- Editor Tab Bar -->
+                    <div id="editor-tabbar">
+                        <div class="flex items-center h-full overflow-x-auto min-w-0">
+                            <div id="sketch-file-tabs" class="flex items-center h-full">
+                                <button onclick="selectSketchFileTab('Sketch.ino')" id="btn-tab-raw" class="editor-tab text-ardTextMain border-b-ardTeal bg-ardPanel">
+                                    <i class="ph-bold ph-file-code text-ardTeal"></i> Sketch.ino
+                                </button>
+                            </div>
+                            <button onclick="promptNewSketchFile()" class="h-6 px-2 rounded bg-transparent hover:bg-ardHover text-ardTextMuted hover:text-ardTeal text-[11px] font-mono flex items-center gap-1 ml-1 flex-shrink-0 transition-colors" title="Create a new .h or .cpp file in this sketch folder">
+                                <i class="ph-bold ph-plus"></i>
+                            </button>
+                            <button onclick="switchEditorTab('tab-wrap')" id="btn-tab-wrap" class="editor-tab text-ardTextMuted hover:text-ardTextMain border-l border-ardBorder flex-shrink-0" title="View & edit the full OTA-wrapped Arduino sketch">
+                                <i class="ph-bold ph-file-code text-cyan-400"></i>
+                                <span>OTA_Wrapped.ino</span>
+                                <span id="preview-dirty-dot" class="hidden w-1.5 h-1.5 rounded-full bg-amber-400 ml-0.5" title="Custom edits active"></span>
+                            </button>
+                        </div>
+                        <div class="flex items-center gap-1 flex-shrink-0 pl-2">
+                            <button type="button" onclick="openEditorFind()" class="w-6 h-6 rounded hover:bg-ardHover text-ardTextMuted hover:text-ardTextMain text-xs flex items-center justify-center transition-colors" title="Find in active editor (Ctrl+F)" aria-label="Find in active editor">
+                                <i class="ph-bold ph-magnifying-glass"></i>
+                            </button>
+                            <button type="button" onclick="autoFormatActiveCode()" class="w-6 h-6 rounded hover:bg-ardHover text-ardTextMuted hover:text-ardTextMain text-xs flex items-center justify-center transition-colors" title="Auto Format Code (Ctrl+T)" aria-label="Auto format code">
+                                <i class="ph-bold ph-magic-wand"></i>
+                            </button>
+                            <button type="button" id="btn-toggle-wrap-active" onclick="toggleActiveWordWrap()" class="w-6 h-6 rounded hover:bg-ardHover text-ardTextMuted hover:text-ardTextMain text-xs flex items-center justify-center transition-colors" title="Toggle word wrap (Alt+Z)" aria-label="Toggle word wrap">
+                                <i class="ph-bold ph-text-align-left"></i>
+                            </button>
+                            <button type="button" onclick="copyActiveEditorCode()" class="w-6 h-6 rounded hover:bg-ardHover text-ardTextMuted hover:text-ardTextMain text-xs flex items-center justify-center transition-colors" title="Copy code from active editor" aria-label="Copy code">
+                                <i class="ph-bold ph-copy"></i>
+                            </button>
+                            <div class="h-3.5 w-px bg-ardBorder mx-0.5"></div>
+                            <!-- Example Selector Dropdown -->
+                            <div class="relative flex items-center">
+                                <button id="example-select-btn" onclick="toggleDropdown('example-select-dropdown', event)" class="h-6 text-[11px] px-2 rounded bg-transparent hover:bg-ardHover text-ardTextMuted hover:text-ardTextMain font-medium flex items-center gap-1.5 cursor-pointer" title="Load built-in or library example">
+                                    <i class="ph-bold ph-book-open text-ardTeal text-xs"></i>
+                                    <span id="selected-example-label" class="max-w-[110px] truncate">Examples</span>
+                                    <i class="ph-bold ph-caret-down text-[10px]"></i>
+                                </button>
+                                <div id="example-select-dropdown" class="dropdown-content absolute right-0 top-full mt-1.5 w-72 bg-ardCard border border-ardBorder rounded-md z-50 p-2 text-xs" style="box-shadow: var(--shadow-pop);">
+                                    <div class="mb-2">
+                                        <input type="text" id="example-search-input" placeholder="Search examples & libraries..." oninput="filterExamples()" class="flat-input w-full px-2.5 py-1.5 rounded text-xs font-mono">
+                                    </div>
+                                    <div id="example-options-container" class="max-h-64 overflow-y-auto space-y-0.5"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Breadcrumb Bar -->
+                    <div id="editor-breadcrumb">
+                        <span class="flex items-center gap-1"><i class="ph-bold ph-folder text-ardTextMuted text-[10px]"></i> AirLiftSketch</span>
+                        <i class="ph-bold ph-caret-right text-[9px] opacity-60"></i>
+                        <span id="breadcrumb-file" class="text-ardTextMain font-mono">Sketch.ino</span>
+                        <i class="ph-bold ph-caret-right text-[9px] opacity-60 hidden sm:inline"></i>
+                        <span id="breadcrumb-board" class="hidden sm:inline font-mono text-[10px] text-ardTextMuted">ESP32 Dev Module</span>
+                    </div>
+
+                    <!-- Tab: Raw Sketch -->
+                    <div id="tab-raw" class="editor-content flex-1 flex flex-col overflow-hidden bg-ardPanel relative">
+                        <textarea id="code-editor" class="hidden">int ledPin = 2;
+
+void setup() {
+  pinMode(ledPin, OUTPUT);
+  Serial.println("Hello from AirLift Studio Global OTA!");
+}
+
+void loop() {
+  digitalWrite(ledPin, HIGH); 
+  delay(1000);
+  digitalWrite(ledPin, LOW); 
+  delay(1000);
+}</textarea>
+                    </div>
+
+                    <!-- Tab: Smart Wrapped Preview (Full Editable IDE CodeMirror Editor) -->
+                    <div id="tab-wrap" class="editor-content flex-1 flex flex-col overflow-hidden bg-ardPanel view-hidden">
+                        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-1 bg-ardBg border-b border-ardBorder text-xs text-ardTextMuted flex-shrink-0">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <span id="preview-mode-badge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-ardTeal/15 text-ardTeal border border-ardTeal/30 flex-shrink-0">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-ardTeal"></span> Auto-Generated
+                                </span>
+                                <span class="hidden md:inline truncate text-[11px]">Editable OTA C++ firmware — includes Wi-Fi reconnect, pull-OTA verification, and version sync.</span>
+                            </div>
+                            <div class="flex items-center gap-1.5 flex-shrink-0">
+                                <label class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-ardCard border border-ardBorder text-[11px] text-ardTextMain cursor-pointer hover:border-ardTeal/60 transition-colors" title="When checked, Verify / Deploy / Save .bin compiles your edited preview directly instead of re-wrapping Sketch.ino">
+                                    <input type="checkbox" id="chk-use-edited-preview" onchange="onToggleUseEditedPreview(this.checked)" class="rounded border-ardBorder">
+                                    <span>Use preview on build</span>
+                                </label>
+                                <button type="button" onclick="openPreviewFind()" class="px-2 py-0.5 rounded bg-ardCard hover:bg-ardHover border border-ardBorder text-ardTextMain flex items-center gap-1 transition-colors text-[11px]" title="Find / Replace in preview (Ctrl+F / Ctrl+H)">
+                                    <i class="ph-bold ph-magnifying-glass text-[11px]"></i> <span class="hidden sm:inline">Find</span>
+                                </button>
+                                <button type="button" onclick="copyPreviewCode()" class="px-2 py-0.5 rounded bg-ardCard hover:bg-ardHover border border-ardBorder text-ardTextMain flex items-center gap-1 transition-colors text-[11px]" title="Copy generated/edited C++ code">
+                                    <i class="ph-bold ph-copy text-[11px]"></i> <span class="hidden sm:inline">Copy</span>
+                                </button>
+                                <button type="button" onclick="refreshPreviewClicked()" class="px-2 py-0.5 rounded bg-ardTeal/15 hover:bg-ardTeal text-ardTeal hover:text-white border border-ardTeal/30 flex items-center gap-1 font-medium transition-colors text-[11px]" title="Regenerate OTA_Wrapped.ino from Sketch.ino">
+                                    <i class="ph-bold ph-arrows-clockwise text-[11px]"></i> <span id="btn-refresh-preview-label">Refresh Preview</span>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="flex-1 min-h-0 relative overflow-hidden">
+                            <textarea id="preview-textarea" class="hidden" spellcheck="false">/* Loading wrapped C++ code... */</textarea>
+                        </div>
+                    </div>
+                </main>
+

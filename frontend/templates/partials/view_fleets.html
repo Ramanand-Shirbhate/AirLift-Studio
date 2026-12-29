@@ -1,0 +1,126 @@
+                <!-- VIEW 3: FLEET & DEVICE DASHBOARD -->
+                <main id="view-fleets" class="flex-1 overflow-y-auto p-8 view-hidden">
+                    <div class="max-w-6xl mx-auto w-full flex flex-col gap-6 pb-8">
+                        <div class="flex items-center justify-between border-b border-ardBorder pb-4">
+                            <div>
+                                <h2 class="text-2xl font-bold text-white flex items-center gap-2.5">
+                                    <i class="ph-bold ph-hard-drives text-ardTeal"></i> Fleet & Device Registry
+                                </h2>
+                                <p class="text-xs text-ardTextMuted mt-1">Monitor connected ESP32 nodes, target versions, LAN beacons, and custom build overrides.</p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button onclick="syncAccountNodesNow()" class="px-3 py-2 rounded-lg bg-ardCard hover:bg-ardHover border border-ardBorder text-xs text-white flex items-center gap-1.5 transition-colors" title="Recover & sync all active nodes associated with your Google account">
+                                    <i class="ph-bold ph-cloud-arrow-down text-emerald-400"></i> Sync Account Nodes
+                                </button>
+                                <button onclick="promptNewFleet()" class="px-3 py-2 rounded-lg bg-ardCard hover:bg-ardHover border border-ardBorder text-xs text-white flex items-center gap-1.5 transition-colors">
+                                    <i class="ph-bold ph-plus text-ardTeal"></i> Create Fleet
+                                </button>
+                                <button onclick="openExportDevicesModal()" class="px-3 py-2 rounded-lg bg-ardCard hover:bg-ardHover border border-ardBorder text-xs text-white flex items-center gap-1.5 transition-colors" title="Export encrypted offline device backup (.airlift-backup)">
+                                    <i class="ph-bold ph-export text-ardTeal"></i> Export Devices
+                                </button>
+                                <button onclick="openImportDevicesModal()" class="px-3 py-2 rounded-lg bg-ardCard hover:bg-ardHover border border-ardBorder text-xs text-white flex items-center gap-1.5 transition-colors" title="Import encrypted offline device backup (.airlift-backup)">
+                                    <i class="ph-bold ph-upload-simple text-cyan-400"></i> Import Devices
+                                </button>
+                                <button onclick="triggerBatchFleetDeploy()" class="px-3 py-2 rounded-lg bg-ardCard hover:bg-ardHover border border-ardBorder text-xs text-white flex items-center gap-1.5 transition-colors">
+                                    <i class="ph-bold ph-paper-plane-tilt text-ardTeal"></i> Batch Deploy
+                                </button>
+                                <button onclick="loadFleetDashboard(); loadCollabState();" class="px-3 py-2 rounded-lg bg-ardCard hover:bg-ardHover border border-ardBorder text-xs text-white flex items-center gap-1.5 transition-colors">
+                                    <i class="ph-bold ph-arrows-clockwise text-ardTeal"></i> Refresh
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Summary Cards -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                            <div class="bg-ardCard border border-ardBorder rounded-xl p-4">
+                                <div class="text-xs text-ardTextMuted">Total Fleets</div>
+                                <div id="stat-total-fleets" class="text-2xl font-bold text-white mt-1">0</div>
+                            </div>
+                            <button type="button" onclick="setFleetStatusFilter('all')" class="text-left bg-ardCard hover:bg-ardHover border border-ardBorder hover:border-ardTeal/60 rounded-xl p-4 transition-colors cursor-pointer">
+                                <div class="text-xs text-ardTextMuted">Registered Nodes</div>
+                                <div id="stat-total-nodes" class="text-2xl font-bold text-white mt-1">0</div>
+                            </button>
+                            <button type="button" onclick="setFleetStatusFilter('online')" class="text-left bg-ardCard hover:bg-ardHover border border-ardBorder hover:border-emerald-500/60 rounded-xl p-4 transition-colors cursor-pointer">
+                                <div class="text-xs text-ardTextMuted">Online Now</div>
+                                <div id="stat-online-nodes" class="text-2xl font-bold text-emerald-400 mt-1">0</div>
+                            </button>
+                            <button type="button" onclick="setFleetStatusFilter('lan')" class="text-left bg-ardCard hover:bg-ardHover border border-ardBorder hover:border-cyan-500/60 rounded-xl p-4 transition-colors cursor-pointer">
+                                <div class="text-xs text-ardTextMuted">Active LAN Nodes</div>
+                                <div id="stat-lan-nodes" class="text-2xl font-bold text-cyan-400 mt-1">0</div>
+                            </button>
+                            <div class="bg-ardCard border border-ardBorder rounded-xl p-4">
+                                <div class="text-xs text-ardTextMuted">Storage Bucket</div>
+                                <div id="stat-r2-bucket" class="text-xs font-mono font-bold text-ardTeal truncate mt-2">{{ r2_bucket }}</div>
+                            </div>
+                        </div>
+
+                        <!-- Fleets -->
+                        <div class="bg-ardCard border border-ardBorder rounded-xl overflow-hidden shadow-xl">
+                            <div class="p-4 border-b border-ardBorder font-semibold text-white text-xs uppercase tracking-wider flex items-center justify-between">
+                                <span>Fleets</span>
+                                <span class="text-ardTextMuted font-normal lowercase">removing a fleet moves its nodes to DefaultFleet</span>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-xs">
+                                    <thead class="bg-ardPanel text-ardTextMuted font-mono border-b border-ardBorder">
+                                        <tr>
+                                            <th class="p-3 font-medium">Fleet</th>
+                                            <th class="p-3 font-medium">Target</th>
+                                            <th class="p-3 font-medium">Nodes</th>
+                                            <th class="p-3 font-medium text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="fleets-table-body" class="divide-y divide-ardBorder"></tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- Devices Table -->
+                        <div class="bg-ardCard border border-ardBorder rounded-xl overflow-hidden shadow-xl">
+                            <div class="p-4 border-b border-ardBorder font-semibold text-white text-xs uppercase tracking-wider flex items-center justify-between">
+                                <span>Registered Hardware Nodes & Active LAN Clients</span>
+                                <span class="text-ardTextMuted font-normal lowercase">auto-synced via LAN Beacons & Cloud Manifest</span>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2 px-4 py-2.5 border-b border-ardBorder bg-ardPanel/60 text-xs">
+                                <div class="relative">
+                                    <i class="ph-bold ph-magnifying-glass absolute left-2.5 top-1.5 text-ardTextMuted text-xs"></i>
+                                    <input type="text" id="fleet-device-search" placeholder="Search node, fleet, IP..." oninput="onFleetSearchInput(this.value)" class="flat-input pl-7 pr-6 py-1 rounded-lg text-xs font-mono text-white w-48">
+                                </div>
+                                <div class="flex items-center gap-1" role="group" aria-label="Filter devices by status">
+                                    <button type="button" onclick="setFleetStatusFilter('all')" id="fleet-flt-all" class="fleet-filter-btn active px-2 py-1 rounded-md border border-ardBorder text-[11px] font-medium transition-colors">All</button>
+                                    <button type="button" onclick="setFleetStatusFilter('lan')" id="fleet-flt-lan" class="fleet-filter-btn px-2 py-1 rounded-md border border-ardBorder text-[11px] text-ardTextMuted hover:text-white transition-colors">LAN</button>
+                                    <button type="button" onclick="setFleetStatusFilter('online')" id="fleet-flt-online" class="fleet-filter-btn px-2 py-1 rounded-md border border-ardBorder text-[11px] text-ardTextMuted hover:text-white transition-colors">Online</button>
+                                    <button type="button" onclick="setFleetStatusFilter('offline')" id="fleet-flt-offline" class="fleet-filter-btn px-2 py-1 rounded-md border border-ardBorder text-[11px] text-ardTextMuted hover:text-white transition-colors">Offline</button>
+                                    <button type="button" onclick="setFleetStatusFilter('shared')" id="fleet-flt-shared" class="fleet-filter-btn px-2 py-1 rounded-md border border-ardBorder text-[11px] text-ardTextMuted hover:text-white transition-colors">Shared</button>
+                                </div>
+                                <div class="h-4 w-px bg-ardBorder mx-0.5 hidden sm:block"></div>
+                                <span class="text-ardTextMuted"><span id="sel-count" class="text-white font-semibold">0</span> selected</span>
+                                <button onclick="selectOnlineNodes()" class="px-2.5 py-1 rounded-lg border border-ardBorder bg-ardCard hover:bg-ardHover text-white">Select online</button>
+                                <button onclick="clearSelection()" class="px-2.5 py-1 rounded-lg border border-ardBorder bg-ardCard hover:bg-ardHover text-white">Clear</button>
+                                <div class="flex-1"></div>
+                                <button id="btn-deploy-selected" onclick="deployFirmware()" disabled class="px-3 py-1 rounded-lg bg-ardTeal hover:bg-[#009b9d] text-white font-semibold flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"><i class="ph-bold ph-rocket-launch"></i> Deploy OTA to selected</button>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-xs">
+                                    <thead class="bg-ardPanel text-ardTextMuted font-mono border-b border-ardBorder">
+                                        <tr>
+                                            <th class="p-3 w-8"><input type="checkbox" id="select-all-cb" class="rounded border-ardBorder" onchange="selectAllNodes(this.checked)" title="Select all nodes"></th>
+                                            <th class="p-3 font-medium">Device ID</th>
+                                            <th class="p-3 font-medium">Fleet</th>
+                                            <th class="p-3 font-medium">Build</th>
+                                            <th class="p-3 font-medium">Overrides</th>
+                                            <th class="p-3 font-medium">Network</th>
+                                            <th class="p-3 font-medium">Last Seen</th>
+                                            <th class="p-3 font-medium">Status</th>
+                                            <th class="p-3 font-medium text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="devices-table-body" class="divide-y divide-ardBorder">
+                                        <tr><td colspan="9" class="p-6 text-center text-ardTextMuted">Loading device list...</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </main>
+

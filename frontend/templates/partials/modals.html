@@ -1,0 +1,246 @@
+    <!-- AUTHENTICATION OVERLAY -->
+    <div id="auth-overlay" class="fixed inset-0 bg-ardBg/95 backdrop-blur-md z-[100] flex flex-col items-center justify-center transition-opacity duration-500">
+        <div class="bg-ardPanel border border-ardBorder p-10 rounded-2xl shadow-2xl flex flex-col items-center w-full max-w-md transform transition-all">
+            <div class="flex items-center gap-3 mb-4">
+                <img src="/static/icons/airlift.svg" alt="AirLift Studio" class="airlift-logo w-16 h-16">
+            </div>
+            <h2 class="text-3xl font-bold text-white tracking-wide mb-2"><span class="text-ardTeal">AirLift</span> Studio</h2>
+            <p class="text-ardTextMuted text-sm text-center mb-8">Sign in to sync your fleets and firmware securely across the cloud.</p>
+            
+            <button onclick="startGoogleAuth()" id="btn-google-login" class="w-full flex flex-col items-center justify-center gap-0.5 py-3 px-4 bg-white hover:bg-gray-100 text-gray-900 font-semibold rounded-xl transition-all shadow-lg active:scale-95 cursor-pointer">
+                <span class="flex items-center gap-2.5">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24">
+                        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                        <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                        <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+                        <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+                    </svg>
+                    <span>Continue with Google</span>
+                </span>
+                <span class="text-[10px] font-normal text-gray-600">Sync devices, deploy globally via Cloudflare, and collaborate</span>
+            </button>
+            
+            <!-- FALLBACK LINK CONTAINER -->
+            <div id="auth-fallback-container" class="hidden mt-4 text-center w-full p-3 rounded-xl bg-ardBg border border-ardBorder">
+                <p class="text-xs text-ardTextMuted mb-1.5">Browser didn't open automatically?</p>
+                <a id="auth-link" href="#" target="_blank" onclick="openExternalAuthUrl(event)" class="text-ardTeal text-xs underline font-mono break-all hover:text-white">Click here to open Google Sign-In</a>
+            </div>
+            
+            <div id="auth-spinner" class="hidden flex-col items-center mt-5">
+                <i class="ph-bold ph-spinner animate-spin text-2xl text-ardTeal mb-2"></i>
+                <span class="text-xs text-ardTextMuted font-mono">Waiting for browser authentication...</span>
+            </div>
+
+            <div class="w-full flex items-center gap-3 my-4">
+                <div class="h-px bg-ardBorder flex-1"></div>
+                <span class="text-[11px] text-ardTextMuted uppercase tracking-wider">or</span>
+                <div class="h-px bg-ardBorder flex-1"></div>
+            </div>
+
+            <button type="button" onclick="continueOfflineMode()" class="w-full py-2.5 px-4 bg-ardCard hover:bg-ardHover border border-ardBorder hover:border-ardTeal text-ardTextMain hover:text-white text-xs font-semibold rounded-xl transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer">
+                <span class="flex items-center gap-2">
+                    <i class="ph-bold ph-wifi-high text-ardTeal text-sm"></i>
+                    <span>Continue Offline (LAN Mode)</span>
+                </span>
+                <span class="text-[10px] font-normal text-ardTextMuted">No sign-in or internet required — program &amp; update boards over local Wi-Fi</span>
+            </button>
+        </div>
+    </div>
+
+    <div id="drop-overlay" style="display:none" class="fixed inset-0 z-[90] bg-ardBg/80 backdrop-blur-sm items-center justify-center pointer-events-none">
+        <div class="border-2 border-dashed border-ardTeal rounded-2xl px-12 py-10 text-center bg-ardPanel/90">
+            <i class="ph-bold ph-cloud-arrow-up text-5xl text-ardTeal"></i>
+            <div class="text-white font-semibold mt-3">Drop a .bin file to deploy it to the cloud</div>
+            <div id="drop-target" class="text-xs text-ardTextMuted mt-1 font-mono"></div>
+        </div>
+    </div>
+    <input type="file" id="bin-file-input" accept=".bin" class="hidden" onchange="handleBinLoad(event)">
+
+    <!-- NATIVE DIALOG: COMMAND PALETTE (Ctrl+K / Ctrl+Shift+P) -->
+    <dialog id="cmd-palette-dialog" class="wifey-dialog" closedby="any" aria-labelledby="cmd-palette-title">
+        <div class="p-2.5 border-b border-ardBorder flex items-center gap-2">
+            <i class="ph-bold ph-magnifying-glass text-ardTeal text-sm flex-shrink-0"></i>
+            <h1 id="cmd-palette-title" class="sr-only-live">Command Palette</h1>
+            <input type="search" id="cmd-palette-input" placeholder="Type a command, view, or theme..." autocomplete="off" autofocus class="flex-1 bg-transparent text-xs text-ardTextMain placeholder:text-ardTextMuted outline-none font-sans" oninput="renderCommandPaletteList()" onkeydown="handleCommandPaletteKey(event)">
+            <button type="button" onclick="document.getElementById('cmd-palette-dialog').close()" class="px-1.5 py-0.5 rounded bg-ardCard border border-ardBorder text-[10px] font-mono text-ardTextMuted hover:text-ardTextMain" aria-label="Close command palette">Esc</button>
+        </div>
+        <div id="cmd-palette-list" class="max-h-80 overflow-y-auto p-1.5 space-y-0.5"></div>
+        <div class="px-3 py-1.5 border-t border-ardBorder bg-ardBg flex items-center justify-between text-[10px] font-mono text-ardTextMuted rounded-b-[8px]">
+            <span>↑↓ Navigate • Enter Run • Esc Close</span>
+            <span>AirLift Studio</span>
+        </div>
+    </dialog>
+
+    <!-- NATIVE DIALOG: CONFIRMATION MODAL -->
+    <dialog id="confirm-dialog" class="wifey-dialog" closedby="closerequest" aria-labelledby="confirm-dialog-title">
+        <form method="dialog" class="p-5 space-y-4">
+            <div class="flex items-start gap-3">
+                <div id="confirm-dialog-icon" class="w-9 h-9 rounded-md bg-ardTeal/15 border border-ardTeal/30 flex items-center justify-center text-ardTeal flex-shrink-0">
+                    <i class="ph-bold ph-question text-lg"></i>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <h1 id="confirm-dialog-title" class="text-sm font-bold text-ardTextMain">Confirm Action</h1>
+                    <p id="confirm-dialog-message" class="text-xs text-ardTextMuted mt-1 leading-relaxed"></p>
+                </div>
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-ardBorder">
+                <button value="cancel" autofocus class="px-3 py-1.5 rounded bg-ardCard hover:bg-ardHover border border-ardBorder text-xs font-medium text-ardTextMain transition-colors">Cancel</button>
+                <button id="confirm-dialog-ok" value="confirm" class="px-3 py-1.5 rounded bg-ardTeal hover:bg-[#00b8bc] text-xs font-semibold text-white transition-colors">Confirm</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- NATIVE DIALOG: SOFTWARE UPDATE MODAL -->
+    <dialog id="update-dialog" class="wifey-dialog" closedby="closerequest" aria-labelledby="update-dialog-title">
+        <div class="flex items-center justify-between px-4 py-3 border-b border-ardBorder">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <img src="/static/icons/airlift.svg" alt="AirLift Studio" class="airlift-logo w-7 h-7">
+                <div class="min-w-0">
+                    <h1 id="update-dialog-title" class="text-sm font-bold text-ardTextMain leading-tight">Software Update</h1>
+                    <p class="text-[10px] font-mono text-ardTextMuted">AirLift Studio &bull; v{{ app_version }}</p>
+                </div>
+            </div>
+            <button type="button" id="update-close-btn" onclick="closeUpdateModal()" class="w-7 h-7 rounded flex items-center justify-center text-ardTextMuted hover:text-ardTextMain hover:bg-ardHover transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none" aria-label="Close update dialog">
+                <i class="ph-bold ph-x text-sm"></i>
+            </button>
+        </div>
+
+        <div class="p-5 space-y-4">
+            <!-- STATE: CHECKING -->
+            <div id="upd-state-checking" class="hidden flex-col items-center justify-center py-6 gap-3 text-center">
+                <i class="ph-bold ph-spinner animate-spin text-3xl text-ardTeal"></i>
+                <div class="text-xs font-medium text-ardTextMain">Checking for updates...</div>
+                <div class="text-[11px] text-ardTextMuted font-mono">Contacting GitHub Releases</div>
+            </div>
+
+            <!-- STATE: UP TO DATE -->
+            <div id="upd-state-uptodate" class="hidden flex-col items-center justify-center py-5 gap-3 text-center">
+                <div class="w-12 h-12 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                    <i class="ph-bold ph-check-circle text-2xl"></i>
+                </div>
+                <div>
+                    <div class="text-sm font-semibold text-ardTextMain">AirLift Studio is up to date</div>
+                    <div id="upd-uptodate-meta" class="text-xs text-ardTextMuted font-mono mt-1">Installed version: v{{ app_version }}</div>
+                </div>
+                <div class="flex items-center gap-2 pt-2">
+                    <button type="button" onclick="runUpdateCheck(true)" class="px-3 py-1.5 rounded bg-ardCard hover:bg-ardHover border border-ardBorder text-xs font-medium text-ardTextMain transition-colors flex items-center gap-1.5 cursor-pointer">
+                        <i class="ph-bold ph-arrows-clockwise text-xs"></i>
+                        <span>Check Again</span>
+                    </button>
+                    <button type="button" onclick="closeUpdateModal()" class="px-3 py-1.5 rounded bg-ardTeal hover:bg-[#00b8bc] text-xs font-semibold text-white transition-colors cursor-pointer">Done</button>
+                </div>
+            </div>
+
+            <!-- STATE: UPDATE AVAILABLE -->
+            <div id="upd-state-available" class="hidden space-y-3.5">
+                <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-ardTeal/10 border border-ardTeal/30">
+                    <div class="flex items-center gap-2 text-xs font-mono">
+                        <span id="upd-cur-ver" class="px-2 py-0.5 rounded bg-ardCard border border-ardBorder text-ardTextMuted">v{{ app_version }}</span>
+                        <span class="text-ardTeal font-bold">&rarr;</span>
+                        <span id="upd-new-ver" class="px-2 py-0.5 rounded bg-ardTeal text-white font-semibold">v{{ app_version }}</span>
+                    </div>
+                    <span id="upd-asset-size" class="text-[10px] font-mono px-2 py-0.5 rounded bg-ardCard border border-ardBorder text-ardTextMuted hidden"></span>
+                </div>
+
+                <div>
+                    <div id="upd-release-title" class="text-xs font-semibold text-ardTextMain mb-1.5">Release Notes</div>
+                    <div id="upd-release-notes" class="upd-notes-box max-h-44 overflow-y-auto p-3 rounded-md bg-ardPanel border border-ardBorder text-xs text-ardTextMuted leading-relaxed space-y-1"></div>
+                </div>
+
+                <div id="upd-mode-hint" class="text-[11px] text-ardTextMuted hidden"></div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-ardBorder">
+                    <button type="button" id="upd-btn-github" onclick="openUpdateReleaseUrl()" class="px-2.5 py-1.5 rounded hover:bg-ardHover text-xs text-ardTeal hover:underline flex items-center gap-1.5 cursor-pointer">
+                        <i class="ph-bold ph-arrow-square-out text-xs"></i>
+                        <span>View on GitHub</span>
+                    </button>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="closeUpdateModal()" class="px-3 py-1.5 rounded bg-ardCard hover:bg-ardHover border border-ardBorder text-xs font-medium text-ardTextMain transition-colors cursor-pointer">Later</button>
+                        <button type="button" id="upd-btn-apply" onclick="applyAppUpdate()" class="px-3.5 py-1.5 rounded bg-ardTeal hover:bg-[#00b8bc] text-xs font-semibold text-white transition-colors flex items-center gap-1.5 cursor-pointer">
+                            <i class="ph-bold ph-download-simple text-xs"></i>
+                            <span id="upd-btn-apply-label">Update &amp; Restart</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- STATE: DOWNLOADING / VERIFYING / APPLYING -->
+            <div id="upd-state-progress" class="hidden space-y-3.5 py-2">
+                <div class="flex items-center gap-2.5">
+                    <i class="ph-bold ph-spinner animate-spin text-lg text-ardTeal flex-shrink-0"></i>
+                    <div class="min-w-0 flex-1">
+                        <div id="upd-progress-status" class="text-xs font-semibold text-ardTextMain">Downloading update...</div>
+                        <div id="upd-progress-bytes" class="text-[11px] font-mono text-ardTextMuted tabular-nums mt-0.5">0.0 MB / 0.0 MB</div>
+                    </div>
+                    <span id="upd-progress-pct" class="text-xs font-mono font-bold text-ardTeal tabular-nums">0%</span>
+                </div>
+                <div class="w-full h-2.5 rounded-full bg-ardPanel border border-ardBorder overflow-hidden">
+                    <div id="upd-progress-bar" class="h-full bg-ardTeal rounded-full transition-all duration-150" style="width: 0%;"></div>
+                </div>
+                <p class="text-[11px] text-ardTextMuted">Please keep AirLift Studio open until the restart completes. Your fleets, settings, and sketches are preserved.</p>
+            </div>
+
+            <!-- STATE: ERROR / OFFLINE -->
+            <div id="upd-state-error" class="hidden flex-col items-center justify-center py-4 gap-3 text-center">
+                <div id="upd-err-icon-wrap" class="w-11 h-11 rounded-full bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                    <i id="upd-err-icon" class="ph-bold ph-warning-circle text-2xl"></i>
+                </div>
+                <div class="space-y-1 max-w-sm">
+                    <div id="upd-err-title" class="text-sm font-semibold text-ardTextMain">Update Check Failed</div>
+                    <div id="upd-err-msg" class="text-xs text-ardTextMuted leading-relaxed"></div>
+                </div>
+                <div class="flex flex-wrap items-center justify-center gap-2 pt-2">
+                    <button type="button" onclick="runUpdateCheck(true)" class="px-3 py-1.5 rounded bg-ardTeal hover:bg-[#00b8bc] text-xs font-semibold text-white transition-colors flex items-center gap-1.5 cursor-pointer">
+                        <i class="ph-bold ph-arrows-clockwise text-xs"></i>
+                        <span>Retry</span>
+                    </button>
+                    <button type="button" id="upd-btn-open-releases" onclick="openUpdateReleaseUrl()" class="px-3 py-1.5 rounded bg-ardCard hover:bg-ardHover border border-ardBorder text-xs font-medium text-ardTextMain transition-colors flex items-center gap-1.5 cursor-pointer">
+                        <i class="ph-bold ph-arrow-square-out text-xs"></i>
+                        <span>Open Releases Page</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </dialog>
+
+    <!-- NATIVE DIALOG: OFFLINE ENCRYPTED DEVICE TRANSFER -->
+    <dialog id="device-transfer-dialog" class="wifey-dialog" closedby="any" aria-labelledby="device-transfer-title">
+        <div class="flex items-center justify-between px-4 py-3 border-b border-ardBorder">
+            <h1 id="device-transfer-title" class="text-sm font-bold text-ardTextMain flex items-center gap-2">
+                <i class="ph-bold ph-shield-check text-ardTeal"></i>
+                <span id="transfer-title-text">Export Devices</span>
+            </h1>
+            <button type="button" onclick="document.getElementById('device-transfer-dialog').close()" class="w-7 h-7 rounded flex items-center justify-center text-ardTextMuted hover:text-ardTextMain hover:bg-ardHover cursor-pointer" aria-label="Close transfer dialog">
+                <i class="ph-bold ph-x text-sm"></i>
+            </button>
+        </div>
+        <div class="p-5 space-y-4">
+            <p id="transfer-desc-text" class="text-xs text-ardTextMuted leading-relaxed">
+                Create an AES-256-GCM encrypted <code class="font-mono text-ardTeal">.airlift-backup</code> file containing your fleets and device tokens so you can manage your offline LAN boards from another PC. OAuth tokens and Wi-Fi passwords are never included.
+            </p>
+            <div id="transfer-file-row" class="hidden space-y-1.5">
+                <label class="block text-xs font-medium text-ardTextMain" for="transfer-file-input">Backup File (.airlift-backup)</label>
+                <input type="file" id="transfer-file-input" accept=".airlift-backup,.json" class="flat-input w-full px-2.5 py-1.5 rounded text-xs" onchange="handleDeviceBackupFile(event)">
+                <p id="transfer-file-label" class="text-[10px] font-mono text-ardTextMuted">No file selected.</p>
+            </div>
+            <div class="space-y-1.5">
+                <label class="block text-xs font-medium text-ardTextMain" for="transfer-passphrase">Transfer Passphrase</label>
+                <div class="relative">
+                    <input type="password" id="transfer-passphrase" placeholder="Minimum 6 characters" class="flat-input w-full pl-3 pr-9 py-2 rounded text-xs font-mono" onkeydown="if(event.key==='Enter') submitDeviceTransfer()">
+                    <button type="button" onclick="togglePassword('transfer-passphrase', this)" class="absolute right-2 top-1.5 text-ardTextMuted hover:text-ardTextMain p-0.5 rounded hover:bg-ardHover cursor-pointer" title="Show / Hide Passphrase">
+                        <i class="ph-bold ph-eye text-xs pointer-events-none"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-3 border-t border-ardBorder">
+                <button type="button" onclick="document.getElementById('device-transfer-dialog').close()" class="px-3 py-1.5 rounded bg-ardCard hover:bg-ardHover border border-ardBorder text-xs font-medium text-ardTextMain cursor-pointer">Cancel</button>
+                <button type="button" id="transfer-submit-btn" onclick="submitDeviceTransfer()" class="px-3.5 py-1.5 rounded bg-ardTeal hover:bg-[#00b8bc] text-xs font-semibold text-white cursor-pointer">Export Backup</button>
+            </div>
+        </div>
+    </dialog>
+
+    <!-- NON-BLOCKING TOAST NOTIFICATION REGION -->
+    <div id="toast-region" role="region" aria-label="Notifications"></div>
+    <p class="sr-only-live">Status announcements</p>
+    <div id="toast-live-announcer" class="sr-only-live" aria-live="polite" aria-atomic="true"></div>
+

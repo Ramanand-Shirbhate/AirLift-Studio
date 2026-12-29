@@ -1,0 +1,79 @@
+                <!-- VIEW 2: DIRECT USB PROVISIONING -->
+                <main id="view-usb" class="flex-1 overflow-y-auto p-8 view-hidden">
+                    <div class="max-w-4xl mx-auto w-full flex flex-col gap-6 pb-10">
+                        <div class="border-b border-ardBorder pb-4 flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <h2 class="text-2xl font-bold text-white flex items-center gap-2.5">
+                                    <i class="ph-bold ph-usb text-ardTeal"></i> Direct USB Provisioning
+                                </h2>
+                                <p class="text-xs text-ardTextMuted mt-1">Flash new ESP32, ESP32-CAM, or ESP8266 microcontrollers over USB to join your AirLift OTA Fleet.</p>
+                            </div>
+                            <button onclick="switchMainView('view-libraries')" class="px-3 py-1.5 rounded-lg bg-ardCard hover:bg-ardHover border border-ardBorder text-xs text-ardTeal font-medium flex items-center gap-1.5 transition-colors">
+                                <i class="ph-bold ph-books"></i> Open Library Manager
+                            </button>
+                        </div>
+
+                        <div class="bg-ardCard border border-ardBorder rounded-xl p-6 shadow-xl space-y-5">
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div>
+                                    <label class="block text-xs font-semibold text-ardTextMuted mb-1.5 uppercase tracking-wider">Target COM Port</label>
+                                    <div class="flex gap-2">
+                                        <select id="prov_port" class="flat-input flex-1 min-w-0 p-2.5 rounded-lg text-white text-xs cursor-pointer truncate"></select>
+                                        <button onclick="loadSerialPorts()" title="Refresh ports" class="refresh-btn-fixed w-10 h-10 flex-shrink-0 flex items-center justify-center rounded-lg border border-ardBorder bg-ardPanel hover:bg-ardHover text-ardTextMuted hover:text-white transition-colors">
+                                            <i class="ph-bold ph-arrows-clockwise"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                
+                                <div>
+                                    <label class="block text-xs font-semibold text-ardTextMuted mb-1.5 uppercase tracking-wider">Target Board Variant</label>
+                                    <select id="prov_board_selector" class="flat-input w-full p-2.5 rounded-lg text-white text-xs cursor-pointer font-mono" onchange="syncBoardSelectors(this.value)">
+                                        <option value="esp32:esp32:esp32">ESP32 Dev Module</option>
+                                        <option value="esp32:esp32:esp32cam">ESP32-CAM (AI Thinker)</option>
+                                        <option value="esp32:esp32:esp32s2">ESP32-S2</option>
+                                        <option value="esp32:esp32:esp32s3">ESP32-S3</option>
+                                        <option value="esp32:esp32:esp32c3">ESP32-C3</option>
+                                        <option value="esp8266:esp8266:nodemcuv2">NodeMCU 1.0 (ESP-12E)</option>
+                                        <option value="esp8266:esp8266:generic">Generic ESP8266</option>
+                                    </select>
+                                </div>
+                                
+                                <div>
+                                    <label class="block text-xs font-semibold text-ardTextMuted mb-1.5 uppercase tracking-wider">Target Fleet Name</label>
+                                    <input type="text" id="prov_fleet_id" value="DefaultFleet" class="flat-input w-full p-2.5 rounded-lg text-white text-xs font-mono">
+                                </div>
+
+                                <div>
+                                    <label class="block text-xs font-semibold text-ardTextMuted mb-1.5 uppercase tracking-wider">Device ID (Unique identifier)</label>
+                                    <div class="flex gap-2">
+                                        <input type="text" id="prov_device_id" value="node_1" class="flat-input flex-1 p-2.5 rounded-lg text-white text-xs font-mono">
+                                        <button onclick="generateRandomDeviceId()" class="px-2.5 rounded-lg border border-ardBorder bg-ardPanel hover:bg-ardHover text-ardTextMuted hover:text-white text-xs" title="Generate Random ID">
+                                            <i class="ph-bold ph-shuffle"></i>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="block text-xs font-semibold text-ardTextMuted mb-1.5 uppercase tracking-wider">Flashing Baud Rate</label>
+                                    <select id="prov_baud" class="flat-input w-full p-2.5 rounded-lg text-white text-xs cursor-pointer font-mono">
+                                        <option value="115200" selected>115200 (Recommended / Safe)</option>
+                                        <option value="460800">460800 (Fast)</option>
+                                        <option value="921600">921600 (Ultra Fast)</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="p-4 rounded-lg bg-ardPanel border border-ardBorder text-xs text-ardTextMuted space-y-1">
+                                <div class="font-semibold text-white flex items-center gap-1.5">
+                                    <i class="ph-bold ph-info text-ardTeal"></i> Live Provisioning Progress:
+                                </div>
+                                <div>Compiles the hardware-specific Pull-OTA bootloader (NVS on ESP32/ESP32-CAM, EEPROM on ESP8266) and streams all upload messages live in the Output console below.</div>
+                            </div>
+
+                            <button onclick="flashDevice()" id="btn-flash-device" class="w-full flex items-center justify-center gap-2 py-3 px-4 bg-ardTeal hover:bg-[#009b9d] text-white text-sm font-semibold rounded-xl transition-all shadow-lg hover:shadow-[0_0_16px_rgba(0,180,182,0.4)] active:scale-[0.99]">
+                                <i class="ph-bold ph-lightning text-lg" id="icon-flash"></i> <span>Compile & Provision via USB</span>
+                            </button>
+                        </div>
+                    </div>
+                </main>
+

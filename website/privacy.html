@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light">
+  <script>
+    try {
+      var t = localStorage.getItem('airlift-site-theme') || 'light';
+      document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+      var m = document.querySelector('meta[name="color-scheme"]');
+      if (m) m.setAttribute('content', t === 'dark' ? 'dark' : 'light');
+    } catch (e) {}
+  </script>
+  <title>Privacy Policy — AirLift Studio</title>
+  <meta name="description" content="Privacy Policy for AirLift Studio, including exact Google OAuth scopes (openid, email, profile), Limited Use compliance, local secret storage, Cloudflare R2 storage, subprocessors, and data deletion.">
+  <meta property="og:title" content="Privacy Policy — AirLift Studio">
+  <meta property="og:description" content="How AirLift Studio handles local data, optional Google Sign-In, Cloudflare R2 cloud sync, and data deletion requests.">
+  <meta property="og:type" content="article">
+  <meta property="og:image" content="/assets/airlift-icon-256.png">
+  <link rel="icon" type="image/svg+xml" href="/assets/airlift.svg">
+  <link rel="icon" type="image/png" href="/assets/airlift-icon-256.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap">
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-nav">
+    <div class="container nav-inner">
+      <a class="brand-link" href="/" aria-label="AirLift Studio Home">
+        <img src="/assets/airlift.svg" alt="" width="28" height="28" class="brand-logo">
+        <span class="brand-wordmark">AirLift Studio</span>
+        <span class="version-pill">v2.0.0</span>
+      </a>
+      <div class="nav-right">
+        <nav id="primary-nav-links" class="nav-links" aria-label="Primary">
+          <a href="/guide">Guide</a>
+          <a href="/license">License</a>
+          <a href="/privacy" aria-current="page">Privacy</a>
+          <a href="https://github.com/Ramanand-Shirbhate/AirLift-Studio" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </nav>
+        <button type="button" class="theme-toggle" data-theme-toggle aria-label="Switch to dark theme" aria-pressed="false">
+          <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+        <button type="button" class="nav-mobile-toggle" data-mobile-nav-toggle aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="primary-nav-links">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <section class="page-header">
+    <div class="container">
+      <h1>Privacy Policy</h1>
+      <div class="page-meta">
+        <span>Effective Date: December 29, 2026</span>
+        <span>&middot;</span>
+        <span>Publisher: Ramanand Shirbhate</span>
+        <span>&middot;</span>
+        <span><a href="mailto:mr.ramanand.no.1@gmail.com">mr.ramanand.no.1@gmail.com</a></span>
+      </div>
+      <p class="page-lead">
+        AirLift Studio is a local-first desktop IDE that works completely offline with no account required. Cloud features are strictly optional and activate only when you choose to sign in with Google.
+      </p>
+    </div>
+  </section>
+
+  <main id="main" class="container">
+    <article class="prose prose-single">
+      <section>
+        <h2>1. Overview &amp; Optional Nature of Cloud Features</h2>
+        <p>
+          This Privacy Policy explains how <strong>AirLift Studio</strong> (published by <strong>Ramanand Shirbhate</strong>, contact: <a href="mailto:mr.ramanand.no.1@gmail.com"><code>mr.ramanand.no.1@gmail.com</code></a>) handles information in the desktop application, the default hosted Cloudflare Worker gateway (<code>https://airlift-gateway.07ramanand.workers.dev</code>), and this website.
+        </p>
+        <p>
+          You can use AirLift Studio completely offline in <strong>LAN Mode</strong> without creating an account, signing in with Google, or sending any project data to a cloud server. Optional cloud features &mdash; multi-PC fleet sync, Cloud OTA firmware hosting, Team Collaboration, and remote Pinggy WAN Serial session signaling &mdash; activate only after you explicitly choose to sign in with Google.
+        </p>
+      </section>
+
+      <section>
+        <h2>2. Google User Data Accessed (Exact OAuth Scopes)</h2>
+        <p>When you opt in to <strong>Sign in with Google</strong>, AirLift Studio uses Google OAuth 2.0 with PKCE and requests only the following three non-sensitive identity scopes:</p>
+        <div class="badge-row">
+          <span class="scope-chip">openid</span>
+          <span class="scope-chip">email</span>
+          <span class="scope-chip">profile</span>
+        </div>
+        <ul>
+          <li><strong><code>openid</code>:</strong> Unique Google account identifier (<code>sub</code>) used to isolate your private cloud storage namespace (<code>users/&lt;account_slot&gt;/</code>).</li>
+          <li><strong><code>email</code>:</strong> Your email address, used to verify ownership of your fleet database and identify collaborators during opt-in Team Collaboration.</li>
+          <li><strong><code>profile</code>:</strong> Your display name and profile picture URL, displayed inside the desktop IDE's profile menu.</li>
+        </ul>
+        <p>
+          AirLift Studio does <strong>NOT</strong> request access to Gmail, Google Drive, Contacts, Calendar, Photos, YouTube, or any other Google Workspace or sensitive/restricted Google API data.
+        </p>
+
+        <h3>How Google User Data Is Used</h3>
+        <p>Google account information is used exclusively to:</p>
+        <ul>
+          <li>Authenticate your desktop session via the OAuth 2.0 PKCE code exchange and refresh flow on our Cloudflare Worker gateway.</li>
+          <li>Isolate your fleet registry and compiled firmware binaries inside your own Cloudflare R2 namespace (<code>users/&lt;account_slot&gt;/</code>).</li>
+          <li>Display your name and avatar inside the local desktop IDE profile menu.</li>
+          <li>Match email addresses when you explicitly request or grant Team Collaboration access.</li>
+        </ul>
+
+        <div class="callout">
+          <strong>Google API Services User Data Policy (Limited Use Disclosure):</strong><br>
+          AirLift Studio&rsquo;s use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements.
+        </div>
+        <p>
+          Google user data is <strong>never</strong> sold, never used for advertising or profiling, never used to train AI/ML models, and never shared with third parties except the infrastructure subprocessors described in Section 5 below to operate the service you requested.
+        </p>
+      </section>
+
+      <section>
+        <h2>3. Data Stored Locally on Your Device (Never Uploaded)</h2>
+        <ul>
+          <li><strong>Secrets &amp; credentials:</strong> Wi-Fi passwords (<code>wifi_pass</code>), Google OAuth tokens (<code>id_token</code>, <code>refresh_token</code>), and optional user-supplied settings keys are stored locally in your operating system&rsquo;s native secret store &mdash; Windows Credential Manager (with DPAPI <code>secrets.bin</code> fallback), macOS Keychain, or Linux SecretService (with <code>chmod 0600</code> <code>secrets.json</code> fallback).</li>
+          <li><strong>Wi-Fi passwords are never uploaded to Cloudflare R2</strong> and are excluded from <code>airlift_prefs.json</code>, <code>airlift_db.json</code>, WebView <code>localStorage</code>, and exported <code>.airlift-backup</code> archives.</li>
+          <li><strong>Local workspace files:</strong> Source code sketches, multi-file tabs, auto-saved workspaces (<code>workspace_autosave.json</code>), compiler caches (<code>build_cache/</code>, <code>core_cache/</code>), and Offline LAN Mode registries remain strictly on your local disk under <code>DATA_DIR</code> (<code>%LOCALAPPDATA%\AirLiftStudio</code>, <code>~/Library/Application Support/AirLiftStudio</code>, or <code>$XDG_DATA_HOME/AirLiftStudio</code>).</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>4. Data Stored in Cloud Infrastructure (Cloud Mode Only)</h2>
+        <p>Only when you sign in with Google and use Cloud Mode does AirLift Studio store the following data inside the Cloudflare Worker &amp; R2 backend (<code>airlift-gateway.07ramanand.workers.dev</code>):</p>
+        <ul>
+          <li><strong>Fleet &amp; device registry (<code>airlift_db.json</code>):</strong> Fleet names, target build numbers, device IDs, per-device OTA authentication tokens (<code>dt_*</code>), last-reported build/status metadata, and opt-in Team Collaboration grant records.</li>
+          <li><strong>Compiled firmware binaries &amp; manifests (<code>.bin</code>, <code>manifest.json</code>):</strong> Uploaded only when you deploy via Cloud OTA, protected by Google JWT or registered <code>device_token</code> bearer authentication on download.</li>
+          <li><strong>Remote flash confirmation records:</strong> Post-reboot build confirmations sent by your ESP32/ESP8266 board to <code>/users/&lt;slot&gt;/api/device/notify_flash</code>.</li>
+          <li><strong>Temporary Pinggy WAN Serial session pointers:</strong> Short-lived host/port pointers with a <strong>10-minute automatic expiration lease</strong>, written only while you explicitly open a WAN Serial session and cleared when you close it.</li>
+        </ul>
+
+        <div class="callout callout--crimson">
+          <strong>Important Firmware Binary Note:</strong> Separate from the database above, if you manually enable <em>&ldquo;Include &amp; update Wi-Fi credentials in OTA builds&rdquo;</em> (<code>UPDATE_WIFI=1</code>, which is <strong>off</strong> by default for OTA deploys), the Arduino compiler embeds those Wi-Fi credentials inside the compiled <code>.bin</code> firmware image itself so your microcontroller can connect to Wi-Fi. All R2 <code>.bin</code> downloads require authenticated <code>Authorization: Bearer</code> credentials.
+        </div>
+      </section>
+
+      <section>
+        <h2>5. Other Network Requests &amp; Subprocessors</h2>
+        <p>AirLift Studio interacts only with the following services to perform user-initiated functionality:</p>
+        <div class="table-wrap">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th>Service / Provider</th>
+                <th>When Contacted</th>
+                <th>Purpose &amp; Data Sent</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Google LLC</strong></td>
+                <td>Only when using Sign in with Google</td>
+                <td>OAuth 2.0 PKCE authentication and token refresh for <code>openid email profile</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>Cloudflare, Inc.</strong></td>
+                <td>Only in Cloud Mode (or self-hosted equivalent)</td>
+                <td>Worker API gateway (<code>airlift-gateway.07ramanand.workers.dev</code>) and R2 object storage for account-isolated fleets, firmware binaries, manifests, and temporary WAN session pointers.</td>
+              </tr>
+              <tr>
+                <td><strong>GitHub, Inc.</strong></td>
+                <td>Automatic update check (read-only)</td>
+                <td>Anonymous HTTPS <code>GET</code> request to GitHub Releases API to check whether a newer AirLift Studio version exists. No personal data, device IDs, or telemetry are sent.</td>
+              </tr>
+              <tr>
+                <td><strong>Pinggy</strong></td>
+                <td>Strictly on-demand when user opens WAN Serial</td>
+                <td>Relays temporary, reverse-HMAC-authenticated serial bytes between your desktop bridge (<code>5055</code>/<code>5056</code>) and your ESP32/ESP8266 board. Disconnects and expires automatically when closed.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          <strong>Zero analytics &amp; zero ad trackers:</strong> Neither the AirLift Studio desktop application nor this website uses third-party advertising trackers, behavioral tracking cookies, analytics SDKs, or background usage telemetry. This website stores only your optional light/dark theme preference (<code>airlift-site-theme</code>) in browser <code>localStorage</code>.
+        </p>
+      </section>
+
+      <section>
+        <h2>6. Security Protections</h2>
+        <ul>
+          <li>OAuth 2.0 authorization code flow with PKCE; Google client secret is stored server-side on the Cloudflare Worker and never embedded inside the desktop app.</li>
+          <li>Pinned TLS Root CA certificates (GTS Root R4, ISRG Root X1, DigiCert Global Root G2) with NTP clock sync and streaming SHA-256 verification on ESP32/ESP8266 firmware pulls (zero <code>setInsecure()</code>).</li>
+          <li>Local Flask admin endpoints on port <code>5050</code> are restricted to loopback (<code>127.0.0.1</code> / <code>::1</code>) and require a per-launch random <code>SESSION_TOKEN</code>.</li>
+          <li>Pinggy tunnels bind exclusively to dedicated localhost bridges (<code>5055</code>/<code>5056</code>) protected by HMAC-SHA256 challenge-response authentication &mdash; port <code>5050</code> is never exposed.</li>
+          <li>Local secrets encrypted via OS Keyring / DPAPI / <code>chmod 0600</code>.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>7. Data Retention, Control &amp; Deletion</h2>
+        <ul>
+          <li><strong>Local data:</strong> You can delete fleets, devices, or sign out at any time inside AirLift Studio, or remove all local data permanently using the installer&rsquo;s <code>-PurgeData</code> / <code>--purge-data</code> flag.</li>
+          <li><strong>Revoke Google Sign-In:</strong> You can revoke AirLift Studio&rsquo;s access to your Google account at any time from <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">https://myaccount.google.com/permissions</a>.</li>
+          <li><strong>Delete all cloud data:</strong> To request permanent deletion of your Cloudflare R2 account namespace (<code>airlift_db.json</code>, uploaded firmware binaries, manifests, and collaboration records), email <a href="mailto:mr.ramanand.no.1@gmail.com"><code>mr.ramanand.no.1@gmail.com</code></a> from your signed-in Google email address. Verified deletion requests are processed within <strong>7 days</strong>.</li>
+          <li><strong>Temporary session data:</strong> Pinggy WAN Serial pointers expire automatically after 10 minutes of inactivity.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>8. Children&rsquo;s Privacy &amp; Policy Updates</h2>
+        <p>
+          AirLift Studio&rsquo;s optional cloud services are not directed to children under 13, and we do not knowingly collect personal information from children under 13. If we update this Privacy Policy, the new effective date will be posted at the top of this page and committed in the public repository history.
+        </p>
+        <p>
+          Questions about this policy? Contact <strong>Ramanand Shirbhate</strong> at <a href="mailto:mr.ramanand.no.1@gmail.com"><code>mr.ramanand.no.1@gmail.com</code></a>.
+        </p>
+      </section>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="brand-link" href="/">
+            <img src="/assets/airlift.svg" alt="" width="24" height="24" class="brand-logo">
+            <span class="brand-wordmark">AirLift Studio</span>
+          </a>
+          <p>Copyright &copy; 2026 Ramanand Shirbhate &middot; Built for ESP32 &amp; ESP8266. Cross-platform desktop IDE with modular Pull-OTA.</p>
+        </div>
+
+        <div class="footer-col">
+          <h3>Documentation</h3>
+          <ul>
+            <li><a href="/guide">User Guide</a></li>
+            <li><a href="https://github.com/Ramanand-Shirbhate/AirLift-Studio/blob/main/ARCHITECTURE.md" target="_blank" rel="noopener noreferrer">Architecture</a></li>
+            <li><a href="https://github.com/Ramanand-Shirbhate/AirLift-Studio/releases" target="_blank" rel="noopener noreferrer">Releases</a></li>
+            <li><a href="https://github.com/Ramanand-Shirbhate/AirLift-Studio/issues" target="_blank" rel="noopener noreferrer">Issues &amp; Support</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3>Legal</h3>
+          <ul>
+            <li><a href="/privacy">Privacy Policy</a></li>
+            <li><a href="/terms">Terms of Service</a></li>
+            <li><a href="/license">GNU AGPL-3.0 &amp; Trademarks</a></li>
+            <li><a href="mailto:mr.ramanand.no.1@gmail.com">mr.ramanand.no.1@gmail.com</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>AirLift Studio v2.0.0 &middot; Firmware Template v5</span>
+        <span>Zero analytics &middot; Zero ad trackers</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/site.js" defer></script>
+</body>
+</html>

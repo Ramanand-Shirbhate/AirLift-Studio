@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AirLift Studio Docs — Query & Help Center</title>
+  <link rel="icon" type="image/svg+xml" href="assets/airlift.svg">
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/airlift.svg" alt="AirLift Studio" class="brand-logo">
+        <span>AirLift</span> Studio
+      </a>
+      <button id="mobile-menu-btn" class="mobile-menu-btn" type="button" aria-expanded="false" aria-controls="site-nav-links">Menu</button>
+      <nav id="site-nav-links" class="nav-links" aria-label="Documentation Navigation">
+        <a href="index.html">Overview</a>
+        <a href="install.html">Install &amp; Setup</a>
+        <a href="guide.html">Features &amp; Guide</a>
+        <a href="query.html" aria-current="page">Query &amp; Help</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="page-hero">
+      <div class="container">
+        <div class="eyebrow">Support, FAQ &amp; Query Builder</div>
+        <h1>Ask a Query &amp; Troubleshooting</h1>
+        <p class="lead">
+          Search instant answers to common installation, USB flashing, OTA, and cloud setup issues — or compose a structured query draft with your board, OS, and logs to share with your team or project maintainer.
+        </p>
+      </div>
+    </section>
+
+    <section>
+      <div class="container">
+        <h2>Instant FAQ &amp; Troubleshooting</h2>
+        <div class="form-grid" style="margin-top:12px;">
+          <div class="field full">
+            <label for="faq-search">Search questions, errors, or keywords</label>
+            <input id="faq-search" type="text" placeholder="e.g. port 5050, #include grey, COM port missing, OTA failed, R2, tkinter...">
+          </div>
+        </div>
+
+        <div class="filter-bar" role="group" aria-label="Filter FAQ by topic">
+          <button type="button" class="pill-btn active" data-faq-cat="all">All Topics</button>
+          <button type="button" class="pill-btn" data-faq-cat="install">Installation</button>
+          <button type="button" class="pill-btn" data-faq-cat="editor">Editor &amp; Preview</button>
+          <button type="button" class="pill-btn" data-faq-cat="usb">USB / Flashing</button>
+          <button type="button" class="pill-btn" data-faq-cat="ota">OTA &amp; LAN</button>
+          <button type="button" class="pill-btn" data-faq-cat="cloud">Cloud &amp; Collab</button>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item" data-cat="install">
+            <summary>The GUI installer says tkinter is missing or fails to open on Linux.</summary>
+            <div class="faq-body">
+              <p>Install the Tk package for your distro (Ubuntu/Debian: <code>sudo apt install python3-tk</code>, Fedora: <code>python3-tkinter</code>, Arch: <code>tk</code>). You can also run the terminal installer immediately using <code>python3 AirLift-Installer.py --cli</code>.</p>
+            </div>
+          </details>
+
+          <details class="faq-item" data-cat="install">
+            <summary>Port 5050 shows "In Use" during OAuth sign-in or startup.</summary>
+            <div class="faq-body">
+              <p>Close any running instance of AirLift Studio (or another dev server listening on port <code>5050</code>), click <strong>Refresh Checks</strong> in the GUI installer, and retry. On Windows you can inspect who holds port 5050 with <code>netstat -ano | findstr :5050</code>.</p>
+            </div>
+          </details>
+
+          <details class="faq-item" data-cat="editor">
+            <summary>How do I compile my edits inside OTA_Wrapped.cpp Preview?</summary>
+            <div class="faq-body">
+              <p>Just start editing inside the <strong>OTA_Wrapped.cpp Preview</strong> tab. AirLift automatically switches the badge to <strong>Custom Edited (Active)</strong> and checks <em>Use preview on build</em>. Clicking <strong>Verify</strong> (<code>Ctrl+S</code>) or <strong>Deploy OTA</strong> (<code>Ctrl+U</code>) compiles your exact edited preview code. Uncheck the box or click <strong>Reset to Auto</strong> to go back to auto-wrapping <code>Sketch.ino</code>.</p>
+            </div>
+          </details>
+
+          <details class="faq-item" data-cat="editor">
+            <summary>Why were #include and #define lines grey before?</summary>
+            <div class="faq-body">
+              <p>Older builds did not override CodeMirror's default <code>.cm-meta</code> token color, which fell back to dark grey on the dark theme. AirLift Studio now uses a custom <code>wifey-cpp</code> syntax highlighter that colors preprocessor directives violet-bold, header files emerald green, angle brackets teal, and macro names sky blue. Rebuild <code>dist/AirLift_Studio.exe</code> via <code>AirLift-Installer.py</code> if you are still running an older executable.</p>
+            </div>
+          </details>
+
+          <details class="faq-item" data-cat="usb">
+            <summary>My ESP32 / ESP8266 COM port does not appear in USB Provisioning.</summary>
+            <div class="faq-body">
+              <p>Confirm you are using a <strong>data-transfer USB cable</strong> (some charging cables omit data pins) and install the CP210x or CH340 USB-UART driver for your board. After plugging in, click the refresh button next to the COM Port dropdown.</p>
+            </div>
+          </details>
+
+          <details class="faq-item" data-cat="usb">
+            <summary>USB upload gets stuck at "Connecting..." on ESP32.</summary>
+            <div class="faq-body">
+              <p>Hold down the <strong>BOOT</strong> button on the ESP32 when <code>esptool</code> starts printing <em>Connecting...</em>, wait until upload percentage begins, and release. Also try lowering the flashing baud rate to <code>115200</code>.</p>
+            </div>
+          </details>
+
+          <details class="faq-item" data-cat="ota">
+            <summary>My device doesn't appear under "Active LAN Nodes".</summary>
+            <div class="faq-body">
+              <p>Ensure the computer and ESP32 are on the same Wi-Fi subnet and allow inbound <strong>UDP port 53535</strong> through your OS firewall. Devices broadcast discovery beacons every 5 seconds containing their authenticated <code>device_token</code>.</p>
+            </div>
+          </details>
+
+          <details class="faq-item" data-cat="ota">
+            <summary>Dropped .bin file rejected as invalid OTA image.</summary>
+            <div class="faq-body">
+              <p>OTA updates require the <strong>app-only</strong> binary (for example <code>Sketch.ino.bin</code> starting with byte <code>0xE9</code> or GZIP <code>0x1F8B</code>). Do not upload <code>.merged.bin</code> or full flash images containing bootloader/partitions.</p>
+            </div>
+          </details>
+
+          <details class="faq-item" data-cat="cloud">
+            <summary>Should I make my Cloudflare R2 bucket public?</summary>
+            <div class="faq-body">
+              <p>No — keep your R2 bucket <strong>private</strong>. AirLift Studio generates short-lived pre-signed URLs on every <code>/api/manifest</code> poll and re-signs them automatically so devices never need direct bucket credentials.</p>
+            </div>
+          </details>
+
+          <details class="faq-item" data-cat="cloud">
+            <summary>How do I check which cloud settings are currently configured?</summary>
+            <div class="faq-body">
+              <p>Open the <strong>Settings</strong> view inside AirLift Studio to view the live readiness pills (Arduino CLI, Cloudflare R2, Worker Gateway, Ngrok Tunnel, Google OAuth), or call <code>GET http://127.0.0.1:5050/api/health</code> for full JSON diagnostics.</p>
+            </div>
+          </details>
+        </div>
+
+        <p id="faq-empty" style="display:none;margin-top:16px;color:var(--amber);">
+          No FAQ entries matched your search. Use the query form below to format a custom question!
+        </p>
+      </div>
+    </section>
+
+    <section class="section-tight" style="border-top:1px solid var(--border);">
+      <div class="container">
+        <div class="grid-2" style="align-items:start;">
+          <div class="card">
+            <h2>Submit a Support Query</h2>
+            <p>Fill out the details below to generate a clean, copy-ready Markdown report (and optional email draft) with full environment context. Everything stays private in your browser.</p>
+
+            <form id="wifey-query-form" class="form-grid" novalidate>
+              <div class="field">
+                <label for="q-name">Your Name</label>
+                <input id="q-name" name="name" type="text" placeholder="e.g. Raman" required autocomplete="name">
+              </div>
+
+              <div class="field">
+                <label for="q-email">Reply Email</label>
+                <input id="q-email" name="email" type="email" placeholder="you@example.com" required autocomplete="email">
+              </div>
+
+              <div class="field">
+                <label for="q-category">Topic / Category</label>
+                <select id="q-category" name="category" required>
+                  <option value="Installation & Setup">Installation &amp; Setup</option>
+                  <option value="Code Editor & Editable Preview">Code Editor &amp; Editable Preview</option>
+                  <option value="USB Provisioning & Flashing">USB Provisioning &amp; Flashing</option>
+                  <option value="OTA Deployment & LAN Discovery">OTA Deployment &amp; LAN Discovery</option>
+                  <option value="Cloudflare R2 / Worker / Ngrok">Cloudflare R2 / Worker / Ngrok</option>
+                  <option value="Team Collaboration & Auth">Team Collaboration &amp; Auth</option>
+                  <option value="Feature Request / Other">Feature Request / Other</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="q-os">Operating System</label>
+                <select id="q-os" name="os">
+                  <option value="Windows 11 / 10">Windows 11 / 10</option>
+                  <option value="macOS">macOS</option>
+                  <option value="Linux (Ubuntu/Debian/Fedora/Arch)">Linux</option>
+                </select>
+              </div>
+
+              <div class="field full">
+                <label for="q-board">Target Board Variant</label>
+                <select id="q-board" name="board">
+                  <option value="ESP32 Dev Module">ESP32 Dev Module</option>
+                  <option value="ESP32-CAM (AI Thinker)">ESP32-CAM (AI Thinker)</option>
+                  <option value="ESP32-S2">ESP32-S2</option>
+                  <option value="ESP32-S3">ESP32-S3</option>
+                  <option value="ESP32-C3">ESP32-C3</option>
+                  <option value="NodeMCU 1.0 (ESP-12E)">NodeMCU 1.0 (ESP-12E)</option>
+                  <option value="Generic ESP8266">Generic ESP8266</option>
+                  <option value="N/A (Installer / Cloud)">N/A (Installer / Cloud)</option>
+                </select>
+              </div>
+
+              <div class="field full">
+                <label for="q-subject">Subject / Short Summary</label>
+                <input id="q-subject" name="subject" type="text" placeholder="Short summary of your question or issue" required minlength="4">
+              </div>
+
+              <div class="field full">
+                <label for="q-details">Describe Your Question or Issue</label>
+                <textarea id="q-details" name="details" placeholder="What were you trying to do? What happened instead? What have you already tried?" required minlength="10"></textarea>
+              </div>
+
+              <div class="field full">
+                <label for="q-logs">Output Console / Serial / Installer Logs (Optional)</label>
+                <textarea id="q-logs" name="logs" placeholder="Paste relevant lines from Output Console, Serial Monitor, or AirLift-Installer..." style="font-family:var(--font-mono);font-size:0.82rem;"></textarea>
+                <span class="field-hint">Never paste private R2 Secret Keys, Ngrok tokens, or Google Client Secrets.</span>
+              </div>
+
+              <div class="field full">
+                <button class="btn btn-primary" type="submit">Generate Query Draft</button>
+              </div>
+            </form>
+          </div>
+
+          <div style="display:grid;gap:18px;">
+            <div id="query-result-card" class="card" hidden>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h3 style="margin:0;">Formatted Query Ready</h3>
+                <span class="badge badge-green">Saved Locally</span>
+              </div>
+              <p style="font-size:0.86rem;margin-top:6px;">Copy the Markdown report below to paste into GitHub Issues, Discord, Slack, or click <strong>Open Email Draft</strong>.</p>
+              <div class="code-wrap">
+                <div class="code-head">
+                  <span>Markdown Query Report</span>
+                  <button class="copy-btn" type="button" data-copy="query-markdown-output">Copy Markdown</button>
+                </div>
+                <pre><code id="query-markdown-output"></code></pre>
+              </div>
+              <div class="btn-row" style="margin-top:8px;">
+                <a id="query-mailto-link" class="btn btn-secondary btn-sm" href="mailto:">Open Email Draft</a>
+              </div>
+            </div>
+
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+                <h3 style="margin:0;">Recent Local Query Drafts</h3>
+                <button id="clear-query-history" class="btn btn-secondary btn-sm" type="button">Clear</button>
+              </div>
+              <div id="saved-queries-list" style="display:grid;gap:10px;"></div>
+            </div>
+
+            <div class="card">
+              <h3>Quick Diagnostics Checklist</h3>
+              <ul style="margin:0;padding-left:18px;color:var(--text-muted);font-size:0.88rem;display:grid;gap:6px;">
+                <li>Check <code>http://127.0.0.1:5050/api/health</code> when the app is running.</li>
+                <li>Open <strong>Settings</strong> inside AirLift Studio to verify green readiness pills.</li>
+                <li>Filter Output Console to <strong>Errors</strong> to isolate compiler issues.</li>
+                <li>Use <strong>AirLift-Installer.py → Refresh Checks</strong> to verify Python, <code>venv</code>, and port <code>5050</code>.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div><strong>AirLift Studio</strong> — Query, FAQ &amp; Support Center</div>
+      <div class="footer-links">
+        <a href="index.html">Overview</a>
+        <a href="install.html">Install &amp; Setup</a>
+        <a href="guide.html">Features &amp; Guide</a>
+        <a href="query.html">Query &amp; Help</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="assets/site.js"></script>
+</body>
+</html>

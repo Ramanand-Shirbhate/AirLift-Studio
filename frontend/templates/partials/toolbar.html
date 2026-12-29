@@ -1,0 +1,197 @@
+    <!-- =====================================================================
+         ZONE 1B: PRIMARY ACTION TOOLBAR (Verify, Deploy, Auto Format, Target, Wi-Fi, Serial/Plotter)
+         ===================================================================== -->
+    <header id="ide-toolbar" role="toolbar" aria-label="IDE Actions">
+        <div class="flex items-center gap-1.5 min-w-0">
+            <!-- Transparent In-App Brand Logo (sits cleanly before Verify) -->
+            <button type="button" onclick="switchMainView('view-editor')" class="airlift-brand-btn flex-shrink-0" title="AirLift Studio v{{ app_version }}" aria-label="AirLift Studio Home">
+                <img src="/static/icons/airlift.svg" class="airlift-brand-mark airlift-logo" alt="AirLift Studio" title="AirLift Studio v{{ app_version }}">
+            </button>
+            <span role="separator" aria-orientation="vertical" class="tb-sep mr-0.5"></span>
+
+            <!-- Core Build & Deploy Group -->
+            <div role="group" aria-label="Build and deploy" class="flex items-center gap-1">
+                <button id="btn-verify-top" type="button" class="tb-btn tb-btn-outline" title="Verify / Compile (Ctrl+R)" onclick="triggerCompileOnly()">
+                    <i class="ph-bold ph-check-circle text-ardTeal text-sm" id="icon-verify"></i>
+                    <span>Verify</span>
+                </button>
+                <button id="btn-deploy-top" type="button" class="tb-btn tb-btn-primary" title="Compile & Deploy OTA Update (Ctrl+U)" onclick="deployFirmware()">
+                    <i class="ph-bold ph-arrow-right text-sm" id="icon-deploy"></i>
+                    <span>Deploy OTA</span>
+                </button>
+                <button type="button" class="tb-btn tb-btn-icon" title="Auto Format Code (Ctrl+T)" aria-label="Auto format code" onclick="autoFormatActiveCode()">
+                    <i class="ph-bold ph-magic-wand text-sm"></i>
+                </button>
+                <span id="verify-chip" class="hidden"></span>
+                <div id="action-progress-container" class="w-24 h-1.5 bg-ardPanel rounded-full overflow-hidden hidden ml-1 relative border border-ardBorder">
+                    <div id="action-progress-bar" class="h-full bg-ardTeal w-0 transition-all duration-200"></div>
+                </div>
+            </div>
+
+            <span role="separator" aria-orientation="vertical" class="tb-sep mx-1"></span>
+
+            <!-- Target Fleet & Device Selector (Arduino IDE 2 Board/Port Dropdown Equivalent) -->
+            <div class="relative">
+                <button id="fleet-selector-btn" type="button" class="tb-btn tb-btn-outline max-w-[260px]" onclick="toggleDropdown('fleet-dropdown', event)" title="Select target fleet or device for OTA deployment">
+                    <i class="ph-bold ph-cpu text-ardTeal text-sm flex-shrink-0"></i>
+                    <span id="target-label" class="font-medium truncate">DefaultFleet (All)</span>
+                    <i class="ph-bold ph-caret-down text-ardTextMuted text-[11px] flex-shrink-0"></i>
+                </button>
+                <div id="fleet-dropdown" class="dropdown-content absolute top-full left-0 mt-1.5 w-80 bg-ardCard border border-ardBorder rounded-md z-50 p-2 text-xs" style="box-shadow: var(--shadow-pop);">
+                    <div class="flex items-center justify-between px-2 py-1 mb-1 text-[10px] font-semibold text-ardTextMuted uppercase tracking-wider">
+                        <span>OTA Fleet Targets</span>
+                        <button type="button" onclick="promptNewFleet()" class="text-ardTeal hover:underline text-[11px] font-medium flex items-center gap-1 cursor-pointer">
+                            <i class="ph-bold ph-plus"></i> New Fleet
+                        </button>
+                    </div>
+                    <div id="fleet-options-container" class="space-y-1 max-h-64 overflow-y-auto">
+                        <div class="text-center py-2 text-ardTextMuted">Loading fleets...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Compact Wi-Fi Credentials Popover Trigger (keeps toolbar uncluttered!) -->
+            <div class="relative">
+                <button type="button" id="btn-wifi-popover" class="tb-btn tb-btn-outline" onclick="toggleDropdown('wifi-config-popover', event)" title="Configure embedded Wi-Fi SSID & Password for OTA firmware">
+                    <i class="ph-bold ph-wifi-high text-ardTextMuted text-sm" id="wifi-toolbar-icon"></i>
+                    <span id="wifi-ssid-badge" class="hidden sm:inline font-mono text-[11px] max-w-[110px] truncate text-ardTextMuted">Wi-Fi</span>
+                    <i class="ph-bold ph-caret-down text-ardTextMuted text-[10px]"></i>
+                </button>
+                <div id="wifi-config-popover" class="dropdown-content absolute top-full left-0 mt-1.5 w-72 bg-ardCard border border-ardBorder rounded-md z-50 p-3 text-xs space-y-2.5" style="box-shadow: var(--shadow-pop);">
+                    <div class="flex items-center justify-between">
+                        <span class="font-semibold text-[11px] uppercase tracking-wider text-ardTextMuted">Embedded Wi-Fi Credentials</span>
+                        <i class="ph-bold ph-wifi-high text-ardTeal text-sm"></i>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] text-ardTextMuted mb-1" for="top-wifi-ssid">Network SSID</label>
+                        <input type="text" id="top-wifi-ssid" placeholder="e.g. LabWiFi_2.4G" class="flat-input w-full px-2.5 py-1.5 rounded text-xs font-mono" oninput="saveWifiConfig(); updateWifiToolbarBadge();">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] text-ardTextMuted mb-1" for="top-wifi-pass">Password</label>
+                        <div class="relative">
+                            <input type="password" id="top-wifi-pass" placeholder="Wi-Fi Password" class="flat-input w-full pl-2.5 pr-8 py-1.5 rounded text-xs font-mono" oninput="saveWifiConfig()">
+                            <button type="button" id="btn-toggle-wifi-pass" onclick="togglePassword('top-wifi-pass', this)" class="absolute right-1.5 top-1 text-ardTextMuted hover:text-ardTextMain px-1 py-0.5 rounded hover:bg-ardHover transition-colors cursor-pointer" title="Show / Hide Wi-Fi Password">
+                                <i class="ph-bold ph-eye text-xs pointer-events-none"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <label class="flex items-start gap-2 text-[10px] text-ardTextMuted leading-snug cursor-pointer pt-1 border-t border-ardBorder">
+                        <input type="checkbox" id="opt-update-wifi-ota" class="mt-0.5 rounded border-ardBorder">
+                        <span>Include &amp; update Wi-Fi credentials in OTA builds (leave unchecked so boards keep their saved Wi-Fi when deploying from another PC).</span>
+                    </label>
+                    <p class="text-[10px] text-ardTextMuted leading-snug">Always saved to NVS/EEPROM during USB Provisioning. Stored locally in your OS credential vault.</p>
+                </div>
+            </div>
+
+            <!-- Compact 5-Slot Modular Runtime Profile Popover (v5) -->
+            <div class="relative">
+                <button type="button" id="btn-runtime-popover" class="tb-btn tb-btn-outline max-w-[260px]" onclick="toggleDropdown('runtime-config-popover', event); refreshRuntimeAnalysis();" title="Configure 5-slot modular firmware runtime (v5)">
+                    <i class="ph-bold ph-sliders-horizontal text-ardTeal text-sm flex-shrink-0"></i>
+                    <span id="runtime-summary-pill" class="hidden md:inline font-mono text-[10px] truncate text-ardTextMain">Auto • 30s • Cloud+LAN</span>
+                    <i class="ph-bold ph-caret-down text-ardTextMuted text-[10px] flex-shrink-0"></i>
+                </button>
+                <div id="runtime-config-popover" class="dropdown-content absolute top-full left-0 mt-1.5 w-[370px] max-w-[92vw] bg-ardCard border border-ardBorder rounded-md z-50 p-3 text-xs space-y-2.5" style="box-shadow: var(--shadow-pop);">
+                    <div class="flex items-center justify-between">
+                        <span class="font-semibold text-[11px] uppercase tracking-wider text-ardTextMuted">Runtime Profile (v5)</span>
+                        <span id="rt-tier-badge" class="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-ardTeal/15 text-ardTeal border border-ardTeal/30">Balanced</span>
+                    </div>
+
+                    <!-- Quick Presets -->
+                    <div class="grid grid-cols-2 gap-1">
+                        <button type="button" onclick="applyRuntimePreset('max_ram_offline')" class="px-2 py-1 rounded border border-ardBorder bg-ardPanel hover:bg-ardHover text-[10px] text-ardTextMain font-medium">Max RAM Offline</button>
+                        <button type="button" onclick="applyRuntimePreset('deep_sleep_monthly')" class="px-2 py-1 rounded border border-ardBorder bg-ardPanel hover:bg-ardHover text-[10px] text-ardTextMain font-medium">Deep Sleep Monthly</button>
+                        <button type="button" onclick="applyRuntimePreset('lan_workshop')" class="px-2 py-1 rounded border border-ardBorder bg-ardPanel hover:bg-ardHover text-[10px] text-ardTextMain font-medium">LAN Workshop</button>
+                        <button type="button" onclick="applyRuntimePreset('wan_live_studio')" class="px-2 py-1 rounded border border-ardBorder bg-ardPanel hover:bg-ardHover text-[10px] text-ardTextMain font-medium">WAN Live Studio</button>
+                    </div>
+
+                    <!-- Slot 1: Project Mode -->
+                    <div class="p-2 rounded bg-ardPanel border border-ardBorder space-y-1.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[11px] font-semibold text-ardTextMain">1. Project Mode</span>
+                            <span id="rt-detected-badge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-ardCard border border-ardBorder text-ardTeal">Detected: Offline</span>
+                        </div>
+                        <select id="rt-connectivity-mode" class="flat-input w-full px-2 py-1 rounded text-[11px] font-mono" onchange="onRuntimeConfigChanged()">
+                            <option value="auto">Auto (Detect from sketch)</option>
+                            <option value="offline">Force Offline (Wi-Fi off after check)</option>
+                            <option value="online">Force Online (Keep Wi-Fi on)</option>
+                        </select>
+                        <div id="rt-offline-boot-row" class="flex items-center gap-1.5 pt-0.5">
+                            <label class="flex-1 flex items-center gap-1 text-[10px] text-ardTextMuted cursor-pointer"><input type="radio" name="rt-boot-mode" value="instant" checked onchange="onRuntimeConfigChanged()"> Instant Boot (0ms lag)</label>
+                            <label class="flex-1 flex items-center gap-1 text-[10px] text-ardTextMuted cursor-pointer"><input type="radio" name="rt-boot-mode" value="max_ram" onchange="onRuntimeConfigChanged()"> 100% Max RAM</label>
+                        </div>
+                    </div>
+
+                    <!-- Slot 2: Ping Frequency -->
+                    <div class="p-2 rounded bg-ardPanel border border-ardBorder space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-semibold text-ardTextMain">2. Update Ping Frequency</span>
+                            <label class="flex items-center gap-1 text-[10px] text-ardTextMuted cursor-pointer"><input type="checkbox" id="rt-ping-none" onchange="onRuntimeConfigChanged()"> Boot/Manual Only</label>
+                        </div>
+                        <div id="rt-ping-interval-row" class="flex items-center gap-1.5">
+                            <input type="number" id="rt-ping-value" min="1" max="9999" value="30" class="flat-input w-20 px-2 py-1 rounded text-[11px] font-mono" oninput="onRuntimeConfigChanged()">
+                            <select id="rt-ping-unit" class="flat-input flex-1 px-2 py-1 rounded text-[11px] font-mono" onchange="onRuntimeConfigChanged()">
+                                <option value="seconds">Seconds</option>
+                                <option value="minutes">Minutes</option>
+                                <option value="hours">Hours</option>
+                                <option value="days">Days</option>
+                                <option value="months">Months</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Slot 3: Deep Sleep -->
+                    <div class="px-2 py-1.5 rounded bg-ardPanel border border-ardBorder flex items-center justify-between gap-2">
+                        <div>
+                            <div class="text-[11px] font-semibold text-ardTextMain">3. Deep Sleep Ready</div>
+                            <div class="text-[10px] text-ardTextMuted leading-tight">Use <code class="text-ardTeal">AirLift.deepSleep(sec)</code> &bull; hold BOOT to force OTA</div>
+                        </div>
+                        <input type="checkbox" id="rt-deep-sleep" class="rounded border-ardBorder cursor-pointer" onchange="onRuntimeConfigChanged()">
+                    </div>
+
+                    <!-- Slot 4: Wireless & Live Tools -->
+                    <div class="p-2 rounded bg-ardPanel border border-ardBorder space-y-1">
+                        <div class="text-[11px] font-semibold text-ardTextMain mb-1">4. Wireless &amp; Live Tools</div>
+                        <div class="grid grid-cols-2 gap-1 text-[10px] text-ardTextMuted">
+                            <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="rt-enable-lan" checked onchange="onRuntimeConfigChanged()"> LAN OTA &amp; Discovery</label>
+                            <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="rt-enable-cloud" checked onchange="onRuntimeConfigChanged()"> Cloud OTA (HTTPS)</label>
+                            <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="rt-enable-lan-serial" onchange="onRuntimeConfigChanged()"> LAN Serial (:2323)</label>
+                            <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="rt-enable-wan-serial" onchange="onRuntimeConfigChanged()"> WAN Serial (Pinggy)</label>
+                        </div>
+                        <div id="rt-warnings-box" class="hidden mt-1.5 p-1.5 rounded bg-amber-500/10 border border-amber-500/30 text-[10px] text-amber-300 space-y-0.5 leading-snug"></div>
+                    </div>
+
+                    <!-- Slot 5: Built-in LED -->
+                    <div class="px-2 py-1.5 rounded bg-ardPanel border border-ardBorder flex items-center justify-between gap-2">
+                        <label class="flex items-center gap-1.5 text-[11px] font-semibold text-ardTextMain cursor-pointer">
+                            <input type="checkbox" id="rt-led-enabled" checked onchange="onRuntimeConfigChanged()"> 5. Built-in LED Feedback
+                        </label>
+                        <div class="flex items-center gap-1">
+                            <span class="text-[10px] text-ardTextMuted">Pin:</span>
+                            <input type="text" id="rt-led-pin" value="auto" class="flat-input w-14 px-1.5 py-0.5 rounded text-[10px] font-mono text-center" oninput="onRuntimeConfigChanged()">
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between pt-1 border-t border-ardBorder">
+                        <button type="button" onclick="closeAllMenus(); switchMainView('view-editor'); switchEditorTab('tab-wrap');" class="text-[10px] text-ardTeal hover:underline flex items-center gap-1 cursor-pointer">
+                            <i class="ph-bold ph-file-code"></i> Inspect generated OTA_Wrapped.ino
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Side: Serial Plotter, Serial Monitor, Bottom Panel Toggle (Arduino IDE 2 Layout) -->
+        <div role="group" aria-label="Telemetry and panels" class="flex items-center gap-1 flex-shrink-0">
+            <button type="button" id="tb-btn-plotter" class="tb-btn tb-btn-icon" title="Open Serial Plotter (Ctrl+Shift+L)" aria-label="Open Serial Plotter" onclick="openSerialPlotterPanel()">
+                <i class="ph-bold ph-chart-line-up text-[15px]"></i>
+            </button>
+            <button type="button" id="tb-btn-serial" class="tb-btn tb-btn-icon" title="Open Serial Monitor (Ctrl+Shift+M)" aria-label="Open Serial Monitor" onclick="openSerialMonitorPanel()">
+                <i class="ph-bold ph-magnifying-glass-plus text-[15px]"></i>
+            </button>
+            <span role="separator" aria-orientation="vertical" class="tb-sep mx-0.5"></span>
+            <button type="button" id="tb-btn-panel" class="tb-btn tb-btn-icon" title="Toggle Bottom Panel (Ctrl+J)" aria-label="Toggle bottom panel" onclick="toggleBottomPanelCollapse()">
+                <i class="ph-bold ph-rectangle text-[15px]"></i>
+            </button>
+        </div>
+    </header>
+

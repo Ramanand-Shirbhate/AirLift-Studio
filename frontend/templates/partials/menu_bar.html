@@ -1,0 +1,251 @@
+    <!-- =====================================================================
+         ZONE 1A: TOP APPLICATION MENU BAR (File / Edit / Sketch / Tools / View)
+         ===================================================================== -->
+    <div id="ide-menubar-shell">
+        <div class="flex items-center gap-1 min-w-0">
+            <!-- True Application Menu Bar (single Tab stop, roving tabindex, ArrowLeft/Right switching) -->
+            <nav role="menubar" aria-label="Application commands" class="ide-menubar">
+                <!-- FILE -->
+                <button id="mb-file-trigger" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" popovertarget="mb-file-menu">File</button>
+                <div id="mb-file-menu" popover="auto" class="ide-menu-popover">
+                    <div focusgroup="menu nomemory" aria-labelledby="mb-file-trigger">
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); newSketch();">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-file-plus"></i><span>New Sketch</span></span>
+                            <span class="ide-menu-shortcut">Ctrl+N</span>
+                        </button>
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); switchMainView('view-editor'); promptNewSketchFile();">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-plus"></i><span>Add Header / Source File...</span></span>
+                            <span class="ide-menu-shortcut">.h/.cpp</span>
+                        </button>
+                        <hr class="ide-menu-sep">
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); openProjectFolder();">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-folder-open"></i><span>Open Project Folder...</span></span>
+                        </button>
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); saveProjectFolder();">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-floppy-disk"></i><span>Save Project Folder...</span></span>
+                        </button>
+                        <hr class="ide-menu-sep">
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); triggerLoadBin();">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-upload-simple"></i><span>Load .bin Firmware...</span></span>
+                        </button>
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); triggerSaveBin();">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-download-simple"></i><span>Export Compiled Binary...</span></span>
+                            <span class="ide-menu-shortcut">Alt+S</span>
+                        </button>
+                        <hr class="ide-menu-sep">
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); switchMainView('view-settings');">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-gear"></i><span>Preferences & Cloud Config</span></span>
+                            <span class="ide-menu-shortcut">Ctrl+,</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- EDIT -->
+                <button id="mb-edit-trigger" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" popovertarget="mb-edit-menu" tabindex="-1">Edit</button>
+                <div id="mb-edit-menu" popover="auto" class="ide-menu-popover">
+                    <div focusgroup="menu nomemory" aria-labelledby="mb-edit-trigger">
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); openEditorFind();">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-magnifying-glass"></i><span>Find in File</span></span>
+                            <span class="ide-menu-shortcut">Ctrl+F</span>
+                        </button>
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); openSidebarPanel('search');">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-file-search"></i><span>Find in All Sketch Files</span></span>
+                            <span class="ide-menu-shortcut">Ctrl+Shift+F</span>
+                        </button>
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); toggleActiveComment();">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-chat-slash"></i><span>Toggle Line Comment</span></span>
+                            <span class="ide-menu-shortcut">Ctrl+/</span>
+                        </button>
+                        <hr class="ide-menu-sep">
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); copyActiveEditorCode();">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-copy"></i><span>Copy Code</span></span>
+                        </button>
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); copyCodeAsMarkdown();">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-markdown-logo"></i><span>Copy for Forum (Markdown)</span></span>
+                        </button>
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); copyCodeAsHtml();">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-code-simple"></i><span>Copy as HTML</span></span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- SKETCH -->
+                <button id="mb-sketch-trigger" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" popovertarget="mb-sketch-menu" tabindex="-1">Sketch</button>
+                <div id="mb-sketch-menu" popover="auto" class="ide-menu-popover">
+                    <div focusgroup="menu nomemory" aria-labelledby="mb-sketch-trigger">
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); triggerCompileOnly();">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-check-circle"></i><span>Verify / Compile</span></span>
+                            <span class="ide-menu-shortcut">Ctrl+R</span>
+                        </button>
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); deployFirmware();">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-rocket-launch"></i><span>Deploy OTA Update</span></span>
+                            <span class="ide-menu-shortcut">Ctrl+U</span>
+                        </button>
+                        <hr class="ide-menu-sep">
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); switchMainView('view-editor'); switchEditorTab('tab-wrap');">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-file-code"></i><span>Inspect OTA_Wrapped.ino</span></span>
+                        </button>
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); triggerSaveBin();">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-export"></i><span>Export Compiled Binary</span></span>
+                        </button>
+                        <hr class="ide-menu-sep">
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); switchMainView('view-libraries');">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-books"></i><span>Manage / Include Library...</span></span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- TOOLS -->
+                <button id="mb-tools-trigger" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" popovertarget="mb-tools-menu" tabindex="-1">Tools</button>
+                <div id="mb-tools-menu" popover="auto" class="ide-menu-popover">
+                    <div focusgroup="menu nomemory" aria-labelledby="mb-tools-trigger">
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); autoFormatActiveCode();">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-magic-wand"></i><span>Auto Format</span></span>
+                            <span class="ide-menu-shortcut">Ctrl+T</span>
+                        </button>
+                        <hr class="ide-menu-sep">
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); openSerialMonitorPanel();">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-terminal-window"></i><span>Serial Monitor</span></span>
+                            <span class="ide-menu-shortcut">Ctrl+Shift+M</span>
+                        </button>
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); openSerialPlotterPanel();">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-chart-line-up"></i><span>Serial Plotter</span></span>
+                            <span class="ide-menu-shortcut">Ctrl+Shift+L</span>
+                        </button>
+                        <hr class="ide-menu-sep">
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); switchMainView('view-usb');">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-usb"></i><span>Direct USB Provisioning</span></span>
+                        </button>
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); switchMainView('view-fleets');">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-hard-drives"></i><span>Fleet & Device Registry</span></span>
+                        </button>
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); openCollabSection();">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-users-three"></i><span>Team Collaboration</span></span>
+                        </button>
+                        <hr class="ide-menu-sep">
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); refreshLiveNow(); showToast('Fleet telemetry refreshed.', 'info', 2000);">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-arrows-clockwise"></i><span>Refresh Live Status</span></span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- VIEW -->
+                <button id="mb-view-trigger" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" popovertarget="mb-view-menu" tabindex="-1">View</button>
+                <div id="mb-view-menu" popover="auto" class="ide-menu-popover">
+                    <div focusgroup="menu nomemory" aria-labelledby="mb-view-trigger">
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); openCommandPalette();">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-command"></i><span>Command Palette...</span></span>
+                            <span class="ide-menu-shortcut">Ctrl+Shift+P</span>
+                        </button>
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); toggleBottomPanelCollapse();">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-layout"></i><span>Toggle Bottom Panel</span></span>
+                            <span class="ide-menu-shortcut">Ctrl+J</span>
+                        </button>
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); toggleActiveWordWrap();">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-text-align-left"></i><span>Toggle Word Wrap</span></span>
+                            <span class="ide-menu-shortcut">Alt+Z</span>
+                        </button>
+                        <hr class="ide-menu-sep">
+                        <div class="ide-menu-label">Sidebar</div>
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); toggleSidebarPanel('explorer');">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-folder-simple"></i><span>Sketchbook & Examples</span></span>
+                        </button>
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); toggleSidebarPanel('search');">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-magnifying-glass"></i><span>Search</span></span>
+                            <span class="ide-menu-shortcut">Ctrl+Shift+F</span>
+                        </button>
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); switchMainView('view-libraries');">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-books"></i><span>Library Manager</span></span>
+                            <span class="ide-menu-shortcut">Ctrl+B</span>
+                        </button>
+                        <hr class="ide-menu-sep">
+                        <div class="ide-menu-label">Color Theme</div>
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); setTheme('dark');">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-moon"></i><span>Dark (Default)</span></span>
+                            <span class="ide-menu-shortcut" id="thm-chk-dark"></span>
+                        </button>
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); setTheme('light');">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-sun"></i><span>Light</span></span>
+                            <span class="ide-menu-shortcut" id="thm-chk-light"></span>
+                        </button>
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); setTheme('high-contrast');">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-circle-half"></i><span>High Contrast</span></span>
+                            <span class="ide-menu-shortcut" id="thm-chk-high-contrast"></span>
+                        </button>
+                        <button type="button" class="ide-menu-item" onclick="closeMenuPopovers(); setTheme('system');">
+                            <span class="ide-menu-item-left"><i class="ph-bold ph-desktop"></i><span>Follow System</span></span>
+                            <span class="ide-menu-shortcut" id="thm-chk-system"></span>
+                        </button>
+                    </div>
+                </div>
+            </nav>
+        </div>
+
+        <!-- Flexible spacer pushing right controls to the end -->
+        <div class="flex-1 min-w-[12px]"></div>
+
+        <!-- Right side of Menu Bar: Command trigger + status pills + Theme + Account -->
+        <div class="flex items-center gap-1.5 flex-shrink-0">
+            <button type="button" onclick="openCommandPalette()" class="h-[22px] flex items-center gap-1.5 px-2 rounded bg-ardCard hover:bg-ardHover border border-ardBorder text-[11px] text-ardTextMuted hover:text-ardTextMain transition-colors cursor-pointer" title="Command Palette (Ctrl+Shift+P or Ctrl+K)">
+                <i class="ph-bold ph-magnifying-glass text-[11px] text-ardTeal"></i>
+                <span class="hidden lg:inline">Search commands...</span>
+                <kbd class="font-mono text-[9px] text-ardTextMuted opacity-80">Ctrl+K</kbd>
+            </button>
+            <!-- Always-visible Cloud / LAN Mode Segmented Toggle -->
+            <div id="sync-mode-toggle" class="h-[22px] flex items-center rounded bg-ardPanel border border-ardBorder p-[1px] text-[10px] font-medium flex-shrink-0" role="group" aria-label="Cloud or LAN sync mode">
+                <button type="button" id="btn-mode-cloud" onclick="setSyncMode('cloud')" class="h-[18px] px-1.5 rounded-[3px] flex items-center gap-1 transition-colors cursor-pointer bg-ardTeal/20 text-ardTeal" title="Cloud Mode — auto-starts Ngrok tunnel, cloud DB sync & collaboration">
+                    <span id="dot-mode-cloud" class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+                    <i class="ph-bold ph-cloud text-[11px]"></i>
+                    <span>Cloud</span>
+                </button>
+                <button type="button" id="btn-mode-lan" onclick="setSyncMode('lan')" class="h-[18px] px-1.5 rounded-[3px] flex items-center gap-1 transition-colors cursor-pointer text-ardTextMuted hover:text-ardTextMain" title="LAN Mode — local network server only (pauses Ngrok & cloud sync)">
+                    <i class="ph-bold ph-wifi-high text-[11px]"></i>
+                    <span>LAN</span>
+                </button>
+            </div>
+            <div id="ngrok-pill" class="h-[22px] hidden items-center gap-1.5 px-2 rounded bg-ardCard border border-ardBorder text-[11px] text-ardTextMuted cursor-pointer hover:border-ardTeal/60 transition-colors" onclick="copyNgrokUrl()" title="Click to copy public URL">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 pulse-live"></span>
+                <span id="ngrok-text" class="font-mono text-[10px]">Copy URL</span>
+            </div>
+            <div id="lan-pill" class="h-[22px] flex items-center gap-1.5 px-2 rounded bg-ardCard border border-ardBorder text-[11px] text-ardTextMuted" title="ESP32/ESP8266 nodes live on LAN (UDP beacon)">
+                <span id="lan-dot" class="w-1.5 h-1.5 rounded-full bg-gray-500"></span>
+                <span id="lan-pill-text" class="font-mono text-[10px] tabular-nums">LAN idle</span>
+            </div>
+            <button type="button" id="btn-theme-quick" onclick="cycleTheme()" class="w-[22px] h-[22px] rounded flex items-center justify-center text-ardTextMuted hover:text-ardTextMain hover:bg-ardHover transition-colors cursor-pointer" title="Switch Theme (Dark / Light / High Contrast)" aria-label="Switch color theme">
+                <i id="icon-theme-quick" class="ph-bold ph-moon text-xs"></i>
+            </button>
+            <!-- Profile Avatar & Sign Out Dropdown -->
+            <div class="relative pl-1.5 border-l border-ardBorder" id="user-profile-container">
+                <button id="user-profile-btn" onclick="toggleDropdown('profile-dropdown', event)" class="relative w-[22px] h-[22px] rounded-full border border-ardBorder hover:border-ardTeal transition-colors flex items-center justify-center bg-ardCard cursor-pointer" title="Account & Profile" aria-label="Account and profile">
+                    <span class="w-full h-full rounded-full overflow-hidden flex items-center justify-center">
+                        <img id="user-profile-img" src="" alt="Profile" class="w-full h-full object-cover rounded-full hidden" referrerpolicy="no-referrer" onerror="this.classList.add('hidden'); document.getElementById('user-profile-fallback').classList.remove('hidden');">
+                        <span id="user-profile-fallback" class="w-full h-full flex items-center justify-center text-ardTextMuted hover:text-ardTextMain">
+                            <i class="ph-bold ph-user text-xs"></i>
+                        </span>
+                    </span>
+                    <span id="profile-update-dot" class="hidden" aria-label="Update available"></span>
+                </button>
+                <div id="profile-dropdown" class="dropdown-content absolute right-0 top-full mt-1.5 w-60 bg-ardCard border border-ardBorder rounded-md z-50 p-1.5 text-xs" style="box-shadow: var(--shadow-pop);">
+                    <div class="px-2.5 py-1.5 border-b border-ardBorder mb-1">
+                        <p class="text-ardTextMain font-medium truncate" id="profile-email-text">Signed In</p>
+                        <p class="text-[10px] text-ardTextMuted font-mono" id="profile-account-type">Google Account</p>
+                        <p class="text-[10px] text-ardTextMuted/80 font-mono mt-0.5" id="profile-app-version">AirLift Studio &bull; v{{ app_version }}</p>
+                    </div>
+                    <button type="button" id="btn-check-updates" onclick="closeAllMenus(); openUpdateModal();" class="w-full text-left px-2.5 py-1.5 hover:bg-ardHover text-ardTextMain rounded flex items-center gap-2 transition-colors cursor-pointer mb-0.5">
+                        <i id="profile-update-icon" class="ph-bold ph-arrows-clockwise text-xs text-ardTextMuted flex-shrink-0"></i>
+                        <span id="profile-update-label" class="flex-1 truncate">Check for Updates</span>
+                        <span id="profile-update-badge" class="hidden px-1.5 py-0.5 rounded-full text-[9px] font-mono font-bold bg-ardTeal/20 text-ardTeal border border-ardTeal/40 flex-shrink-0"></span>
+                    </button>
+                    <button onclick="switchMainView('view-settings'); closeAllMenus();" class="w-full text-left px-2.5 py-1.5 hover:bg-ardHover text-ardTextMain rounded flex items-center gap-2 transition-colors cursor-pointer mb-0.5">
+                        <i class="ph-bold ph-gear text-xs text-ardTextMuted"></i>
+                        <span>Preferences</span>
+                    </button>
+                    <button onclick="signOutUser()" class="w-full text-left px-2.5 py-1.5 hover:bg-rose-500/15 hover:text-rose-400 text-ardTextMuted rounded flex items-center gap-2 transition-colors cursor-pointer">
+                        <i class="ph-bold ph-sign-out text-xs text-rose-400"></i>
+                        <span>Sign Out</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+

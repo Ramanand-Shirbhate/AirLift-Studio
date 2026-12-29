@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AirLift Studio Docs — Overview & Features</title>
+  <link rel="icon" type="image/svg+xml" href="assets/airlift.svg">
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/airlift.svg" alt="AirLift Studio" class="brand-logo">
+        <span>AirLift</span> Studio
+      </a>
+      <button id="mobile-menu-btn" class="mobile-menu-btn" type="button" aria-expanded="false" aria-controls="site-nav-links">Menu</button>
+      <nav id="site-nav-links" class="nav-links" aria-label="Documentation Navigation">
+        <a href="index.html" aria-current="page">Overview</a>
+        <a href="install.html">Install & Setup</a>
+        <a href="guide.html">Features & Guide</a>
+        <a href="query.html">Query & Help</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="eyebrow">ESP32 • ESP32-CAM • ESP8266 • Pull-OTA IDE</div>
+          <h1>Write once. Compile locally. Deploy wirelessly to your entire fleet.</h1>
+          <p class="lead">
+            <strong>AirLift Studio</strong> combines a full dark-slate desktop Arduino IDE with a cloud-synced Over-The-Air (OTA) fleet manager. After one quick USB provisioning flash, devices check for updates automatically over Wi-Fi, LAN, or Cloudflare R2 — no MQTT broker required.
+          </p>
+          <div class="btn-row">
+            <a class="btn btn-primary" href="install.html">Start Installation Guide</a>
+            <a class="btn btn-secondary" href="guide.html">Explore All Features</a>
+            <a class="btn btn-secondary" href="query.html">Ask a Query / FAQ</a>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:20px;">
+            <span class="badge badge-teal">Windows / macOS / Linux</span>
+            <span class="badge">Python 3.10+</span>
+            <span class="badge">Managed Arduino CLI</span>
+            <span class="badge">Cloudflare R2 + Worker</span>
+            <span class="badge">GNU AGPL-3.0</span>
+          </div>
+        </div>
+
+        <aside class="arch-card" aria-label="How AirLift Studio works">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <h3 style="margin:0;font-size:0.98rem;">End-to-End OTA Flow</h3>
+            <span class="badge badge-green">Zero Broker</span>
+          </div>
+          <div class="flow-list">
+            <div class="flow-step">
+              <div class="flow-num">1</div>
+              <div>
+                <strong>Write Minimal Sketch</strong>
+                <span>Edit <code>setup()</code>, <code>loop()</code>, and extra <code>.h/.cpp</code> tabs inside AirLift Studio.</span>
+              </div>
+            </div>
+            <div class="flow-step">
+              <div class="flow-num">2</div>
+              <div>
+                <strong>Smart C++ Wrapper & Preview</strong>
+                <span>Injects Wi-Fi reconnect, pull-OTA checks, NVS identity, and UDP beacon. Inspect &amp; edit <code>OTA_Wrapped.cpp</code> directly.</span>
+              </div>
+            </div>
+            <div class="flow-step">
+              <div class="flow-num">3</div>
+              <div>
+                <strong>Local Fast Compile &amp; Cache</strong>
+                <span>Managed <code>arduino-cli</code> compiles with shared core cache &amp; SHA-256 verified binary reuse.</span>
+              </div>
+            </div>
+            <div class="flow-step">
+              <div class="flow-num">4</div>
+              <div>
+                <strong>Publish to Cloud R2 / LAN</strong>
+                <span>Uploads <code>.bin</code> to Cloudflare R2 (pre-signed URLs) and serves fast direct LAN updates.</span>
+              </div>
+            </div>
+            <div class="flow-step">
+              <div class="flow-num">5</div>
+              <div>
+                <strong>Devices Pull &amp; Self-Flash</strong>
+                <span>Nodes poll <code>/api/manifest</code>, compare build numbers, flash safely, and reboot with OTA intact.</span>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section>
+      <div class="container">
+        <div class="eyebrow">Platform Highlights</div>
+        <h2>Everything built into AirLift Studio</h2>
+        <p class="lead">Designed to feel like a real large-scale desktop engineering suite from first flash to multi-developer fleet operations.</p>
+
+        <div class="grid-3" style="margin-top:24px;">
+          <article class="card">
+            <div class="card-icon">C++</div>
+            <h3>IDE Code Editor &amp; Vivid Syntax</h3>
+            <p>Full One Dark Pro highlighting where <code>#include</code>, <code>#define</code>, headers, macros, and Arduino APIs stand out clearly. Includes bracket matching, auto-close, code folding, word wrap, <code>Ctrl+F</code> find/replace, and <code>Ctrl+/</code> comments.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">&lt;/&gt;</div>
+            <h3>Editable OTA_Wrapped.cpp Preview</h3>
+            <p>Inspect and directly edit the generated OTA firmware right inside the Preview tab. Toggle <em>Use preview on build</em> to compile and deploy your custom edits with full SHA-256 caching and safe reset-to-auto confirmation.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">⌘K</div>
+            <h3>Command Palette &amp; Toasts</h3>
+            <p>Jump to any view, run Verify/Deploy, toggle Serial Monitor, or create files via <code>Ctrl+K</code> / <code>Ctrl+Shift+P</code>. Non-blocking toast notifications and native modal confirmations keep workflows smooth.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">OTA</div>
+            <h3>Pull-OTA &amp; Canary Overrides</h3>
+            <p>Deploy to an entire fleet, checkbox-selected nodes, or pin a single device to a custom override build for safe testing before rolling out everywhere. Drag &amp; drop any app-only <code>.bin</code> straight into the window to deploy.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">LAN</div>
+            <h3>UDP Discovery &amp; Wireless Serial</h3>
+            <p>Devices broadcast authenticated UDP beacons on port <code>53535</code> so live nodes appear instantly. Open a bidirectional Serial Monitor over USB <em>or</em> over Wi-Fi (TCP port <code>2323</code>) with timestamps, history, and RX counters.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">LIB</div>
+            <h3>Library Manager &amp; Multi-File Tabs</h3>
+            <p>Search and one-click install official Arduino registry libraries, upload custom <code>.zip</code> archives, browse installed examples, inject <code>#include</code> headers, and manage companion <code>.h</code>/<code>.cpp</code> sketch tabs.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">USB</div>
+            <h3>Direct USB Provisioning</h3>
+            <p>One-time USB setup compiles and flashes the hardware-specific Pull-OTA bootloader (NVS on ESP32/S2/S3/C3/CAM, EEPROM on ESP8266), generates a secure <code>dt_...</code> token, and registers the node automatically.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">CLD</div>
+            <h3>R2, Worker, Ngrok &amp; Multi-Tenant Sync</h3>
+            <p>Store firmware privately in Cloudflare R2, expose manifests via Ngrok static domain or Cloudflare Worker gateway, sign in with Google OAuth 2.0, and sync <code>airlift_db.json</code> across machines securely.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">GRP</div>
+            <h3>Team Collaboration (Time-Bound)</h3>
+            <p>Request or grant temporary access to a teammate's specific node, fleet, or entire project with custom duration timers, quick <code>+30m</code> extensions, and one-click revocation.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-tight" style="border-top:1px solid var(--border);">
+      <div class="container">
+        <div class="grid-2">
+          <div class="card">
+            <div class="badge badge-teal" style="margin-bottom:10px;">Example Sketch You Write</div>
+            <div class="code-wrap" style="margin-bottom:0;">
+              <div class="code-head">
+                <span>Sketch.ino</span>
+                <button class="copy-btn" type="button" data-copy="hero-sketch">Copy</button>
+              </div>
+              <pre><code id="hero-sketch"><span class="tok-pp">#include</span> <span class="tok-ang">&lt;</span><span class="tok-hdr">WiFi.h</span><span class="tok-ang">&gt;</span>
+<span class="tok-pp">#define</span> <span class="tok-mac">LED_PIN</span> <span class="tok-num">2</span>
+
+<span class="tok-kw">void</span> <span class="tok-fn">setup</span>() {
+  pinMode(LED_PIN, OUTPUT);
+  Serial.println(<span class="tok-str">"Hello from AirLift Studio OTA!"</span>);
+}
+
+<span class="tok-kw">void</span> <span class="tok-fn">loop</span>() {
+  digitalWrite(LED_PIN, HIGH);
+  delay(<span class="tok-num">1000</span>);
+  digitalWrite(LED_PIN, LOW);
+  delay(<span class="tok-num">1000</span>);
+}</code></pre>
+            </div>
+          </div>
+
+          <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;">
+            <div>
+              <h3>Ready to install AirLift Studio?</h3>
+              <p>Use the new <strong>AirLift Studio GUI Installer</strong> (<code>AirLift-Installer.py</code>) to check your system, create an isolated virtual environment, compile the standalone app, and add a desktop shortcut in one click.</p>
+              <div class="code-wrap">
+                <div class="code-head">
+                  <span>Run GUI Installer</span>
+                  <button class="copy-btn" type="button" data-copy="hero-install-cmd">Copy</button>
+                </div>
+                <pre><code id="hero-install-cmd">python AirLift-Installer.py</code></pre>
+              </div>
+            </div>
+            <div class="btn-row" style="margin-top:8px;">
+              <a class="btn btn-primary btn-sm" href="install.html">Open Full Setup Guide →</a>
+              <a class="btn btn-secondary btn-sm" href="guide.html">Read Feature Manual →</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div><strong>AirLift Studio</strong> — Cross-platform ESP32/ESP8266 IDE &amp; OTA Fleet Manager.</div>
+      <div class="footer-links">
+        <a href="index.html">Overview</a>
+        <a href="install.html">Install &amp; Setup</a>
+        <a href="guide.html">Features &amp; Guide</a>
+        <a href="query.html">Query &amp; Help</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="assets/site.js"></script>
+</body>
+</html>

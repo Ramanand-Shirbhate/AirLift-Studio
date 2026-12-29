@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AirLift Studio Docs — Features & How to Use</title>
+  <link rel="icon" type="image/svg+xml" href="assets/airlift.svg">
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/airlift.svg" alt="AirLift Studio" class="brand-logo">
+        <span>AirLift</span> Studio
+      </a>
+      <button id="mobile-menu-btn" class="mobile-menu-btn" type="button" aria-expanded="false" aria-controls="site-nav-links">Menu</button>
+      <nav id="site-nav-links" class="nav-links" aria-label="Documentation Navigation">
+        <a href="index.html">Overview</a>
+        <a href="install.html">Install &amp; Setup</a>
+        <a href="guide.html" aria-current="page">Features &amp; Guide</a>
+        <a href="query.html">Query &amp; Help</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="page-hero">
+      <div class="container">
+        <div class="eyebrow">User Manual &amp; API Reference</div>
+        <h1>Features, Workflows &amp; How to Use</h1>
+        <p class="lead">
+          A complete walkthrough of every view inside AirLift Studio: Code Editor, Editable <code>OTA_Wrapped.cpp</code> Preview, USB Provisioning, Pull-OTA Rollouts, Wireless Serial Monitor, Library Manager, Team Collaboration, and backend endpoints.
+        </p>
+      </div>
+    </section>
+
+    <section>
+      <div class="container">
+        <h2>1. The 5-Step Daily Workflow</h2>
+        <div class="grid-2" style="margin-top:16px;">
+          <article class="card">
+            <div class="badge badge-teal" style="margin-bottom:8px;">Step 1 • Code Editor</div>
+            <h3>Write Arduino C++ with Zero Boilerplate</h3>
+            <p>Only write your <code>setup()</code>, <code>loop()</code>, and optional globals or companion <code>.h</code>/<code>.cpp</code> tabs (click <strong>+ .h / .cpp</strong>). AirLift automatically hoists your <code>#include</code> lines, injects Wi-Fi reconnection, NVS/EEPROM identity, OTA manifest polling, and UDP discovery beacons.</p>
+          </article>
+
+          <article class="card">
+            <div class="badge badge-amber" style="margin-bottom:8px;">Step 2 • Editable Preview</div>
+            <h3>Inspect &amp; Edit <code>OTA_Wrapped.cpp</code></h3>
+            <p>Switch to the <strong>OTA_Wrapped.cpp Preview</strong> tab to view the exact colored C++ firmware generated for your board. You can edit it directly! As soon as you edit, the amber <strong>Custom Edited (Active)</strong> badge lights up and <em>Use preview on build</em> auto-enables so <strong>Verify</strong> and <strong>Deploy OTA</strong> compile your exact custom source. Click <strong>Reset to Auto</strong> anytime to regenerate cleanly.</p>
+          </article>
+
+          <article class="card">
+            <div class="badge badge-teal" style="margin-bottom:8px;">Step 3 • USB Provisioning (Once)</div>
+            <h3>Flash the Pull-OTA Bootloader</h3>
+            <p>Connect a brand-new ESP32, ESP32-CAM, S2/S3/C3, or ESP8266 over USB. Open <strong>Direct USB Provisioning</strong>, select your COM port, board variant, fleet name, and unique Device ID, then click <strong>Compile &amp; Provision via USB</strong>. AirLift generates a secure <code>dt_...</code> token and flashes initial Build <code>#100</code>.</p>
+          </article>
+
+          <article class="card">
+            <div class="badge badge-green" style="margin-bottom:8px;">Step 4 • OTA Deployment</div>
+            <h3>Verify Once, Deploy Everywhere</h3>
+            <p>Click <strong>Verify</strong> (<code>Ctrl+S</code>) to compile and cache the verified binary by SHA-256 hash. Click <strong>Deploy OTA</strong> (<code>Ctrl+U</code>) to push instantly without recompiling when unchanged. Select an entire fleet, a single node, or multiple checkbox-selected nodes — or drag &amp; drop any app-only <code>.bin</code> straight into the app window.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-tight" style="border-top:1px solid var(--border);">
+      <div class="container">
+        <h2>2. Deep Dive into Major Features</h2>
+        <div class="grid-3" style="margin-top:16px;">
+          <article class="card">
+            <h3>Fleet &amp; Device Registry</h3>
+            <p>Use the search box, status filter pills (<strong>All</strong>, <strong>LAN</strong>, <strong>Online</strong>, <strong>Offline</strong>, <strong>Shared</strong>), and clickable summary cards to find nodes fast. Copy any Device ID in one click, reassign fleets, run batch multi-fleet updates, or set a per-node build override for canary testing.</p>
+          </article>
+
+          <article class="card">
+            <h3>Dual Serial Monitor (USB &amp; Wi-Fi)</h3>
+            <p>Toggle seamlessly between <strong>USB</strong> (pyserial) and <strong>Wi-Fi (LAN)</strong> (TCP port <code>2323</code>) right inside the bottom panel. Features timestamps, autoscroll, RX byte counter, line-ending selector (NL/CR), and command history with <code>↑</code> / <code>↓</code>.</p>
+          </article>
+
+          <article class="card">
+            <h3>Library Manager &amp; Examples</h3>
+            <p>Search and one-click install from the official Arduino Library Registry, drop custom <code>.zip</code> archives, browse core vs custom packages, inject <code>#include</code> lines straight into <code>Sketch.ino</code>, and load full multi-file library examples.</p>
+          </article>
+
+          <article class="card">
+            <h3>Output Console Filtering</h3>
+            <p>Filter live compiler and deployment streams with <strong>All</strong>, <strong>Errors</strong> (with live red count badge), <strong>Build</strong>, <strong>Deploy</strong>, and <strong>CLI</strong> pills. Background system logs never steal focus when you are watching Serial Monitor.</p>
+          </article>
+
+          <article class="card">
+            <h3>Team Collaboration</h3>
+            <p>Look up a teammate's fleets and nodes by Google email, request time-bound access (minutes/hours/days), approve incoming requests with a custom timer, extend active grants by <code>+30m</code>, or revoke immediately.</p>
+          </article>
+
+          <article class="card">
+            <h3>Supported Hardware Boards</h3>
+            <p>ESP32 Dev Module, ESP32-CAM (AI Thinker), ESP32-S2, ESP32-S3, ESP32-C3, NodeMCU 1.0 (ESP-12E), and Generic ESP8266 — all auto-configured with OTA-capable partition schemes.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-tight" style="border-top:1px solid var(--border);">
+      <div class="container">
+        <h2>3. Keyboard Shortcuts</h2>
+        <div class="table-wrap" style="margin-top:14px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Shortcut</th>
+                <th>Action</th>
+                <th>Scope</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><code>Ctrl+K</code> / <code>Ctrl+Shift+P</code></td><td>Open Command Palette (search views &amp; actions)</td><td>Global</td></tr>
+              <tr><td><code>Ctrl+S</code> / <code>Cmd+S</code></td><td>Verify / Compile active sketch (or custom edited preview)</td><td>Editor</td></tr>
+              <tr><td><code>Ctrl+U</code> / <code>Cmd+U</code></td><td>Deploy OTA update to selected target</td><td>Editor</td></tr>
+              <tr><td><code>Ctrl+F</code> / <code>Ctrl+H</code></td><td>Find / Replace inside active editor or Preview</td><td>Editor / Preview</td></tr>
+              <tr><td><code>Ctrl+/</code> / <code>Cmd+/</code></td><td>Toggle line comment on selection</td><td>Editor / Preview</td></tr>
+              <tr><td><code>Ctrl+J</code></td><td>Collapse / Expand bottom Console &amp; Serial panel</td><td>Global</td></tr>
+              <tr><td><code>Ctrl+B</code></td><td>Toggle quick Library Manager side drawer</td><td>Editor</td></tr>
+              <tr><td><code>↑</code> / <code>↓</code></td><td>Navigate sent Serial Monitor command history</td><td>Serial Input</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-tight" style="border-top:1px solid var(--border);">
+      <div class="container">
+        <h2>4. Backend REST &amp; Streaming API Reference</h2>
+        <p>Default local base URL: <code>http://127.0.0.1:5050</code> (or your configured Ngrok static domain). All <code>/api/*</code> errors return structured JSON.</p>
+        <div class="table-wrap" style="margin-top:14px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Method</th>
+                <th>Endpoint</th>
+                <th>Purpose</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><span class="badge badge-green">GET</span></td><td><code>/api/health</code></td><td>Diagnostics: app version, CLI readiness, warm-up state, node/fleet counts, cloud config flags.</td></tr>
+              <tr><td><span class="badge badge-green">GET</span></td><td><code>/api/manifest</code></td><td>ESP32/ESP8266 poll endpoint returning <code>{ target_build, download_url }</code> (LAN-optimized or pre-signed R2 URL).</td></tr>
+              <tr><td><span class="badge badge-teal">POST</span></td><td><code>/preview</code></td><td>Generates wrapped C++ source for the editable <code>OTA_Wrapped.cpp Preview</code> tab.</td></tr>
+              <tr><td><span class="badge badge-teal">POST</span></td><td><code>/api/compile/stream</code></td><td>Streams live <code>arduino-cli</code> compilation output; supports <code>use_custom_wrapped</code> + <code>wrapped_code</code>.</td></tr>
+              <tr><td><span class="badge badge-teal">POST</span></td><td><code>/api/deploy_compiled</code></td><td>Publishes last verified binary to target fleet or selected node list.</td></tr>
+              <tr><td><span class="badge badge-teal">POST</span></td><td><code>/api/deploy</code></td><td>Uploads and deploys a custom staged or dropped app-only <code>.bin</code> image.</td></tr>
+              <tr><td><span class="badge badge-teal">POST</span></td><td><code>/flash/stream</code></td><td>Compiles bootloader and flashes a new node over USB with live progress stream.</td></tr>
+              <tr><td><span class="badge badge-amber">GET/POST</span></td><td><code>/api/settings</code></td><td>Reads/writes <code>.env</code> credentials, signed-in Google email, and live health flags.</td></tr>
+              <tr><td><span class="badge badge-amber">GET/POST</span></td><td><code>/api/cloud/sync</code></td><td>Uploads or downloads multi-tenant <code>airlift_db.json</code> via R2 / Cloudflare Worker.</td></tr>
+              <tr><td><span class="badge badge-green">GET</span></td><td><code>/api/lib/search</code> &amp; <code>/api/lib/list</code></td><td>Searches official Arduino registry and lists installed custom &amp; core libraries.</td></tr>
+              <tr><td><span class="badge badge-teal">POST</span></td><td><code>/api/collab/*</code></td><td>Request, respond, extend, revoke, and inspect time-bound team collaboration grants.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div><strong>AirLift Studio</strong> — Features &amp; User Manual</div>
+      <div class="footer-links">
+        <a href="index.html">Overview</a>
+        <a href="install.html">Install &amp; Setup</a>
+        <a href="guide.html">Features &amp; Guide</a>
+        <a href="query.html">Query &amp; Help</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,109 @@
+    <!-- =====================================================================
+         ZONE 2 + 3 + 4: MAIN WORKBENCH BODY
+         ===================================================================== -->
+    <div class="flex-1 flex overflow-hidden min-h-0">
+
+        <!-- ZONE 2A: LEFT ACTIVITY BAR (44px vertical icon rail) -->
+        <aside id="ide-activity-bar" role="toolbar" aria-orientation="vertical" aria-label="Activity bar">
+            <div class="flex flex-col items-center gap-1">
+                <button type="button" onclick="toggleSidebarPanel('explorer')" id="act-explorer" class="act-btn" title="Sketchbook & Examples" aria-label="Sketchbook and examples">
+                    <i class="ph-bold ph-folder-simple text-lg"></i>
+                </button>
+                <button type="button" onclick="toggleSidebarPanel('search')" id="act-search" class="act-btn" title="Search Across Sketch (Ctrl+Shift+F)" aria-label="Search across sketch">
+                    <i class="ph-bold ph-magnifying-glass text-lg"></i>
+                </button>
+                <div class="w-5 h-px bg-ardBorder my-1"></div>
+                <button type="button" onclick="switchMainView('view-editor')" id="nav-editor" class="act-btn nav-btn is-active" title="Code Editor" aria-label="Code editor">
+                    <i class="ph-bold ph-code text-lg"></i>
+                </button>
+                <button type="button" onclick="switchMainView('view-usb')" id="nav-usb" class="act-btn nav-btn" title="Direct USB Provisioning" aria-label="Direct USB provisioning">
+                    <i class="ph-bold ph-usb text-lg"></i>
+                </button>
+                <button type="button" onclick="switchMainView('view-libraries')" id="nav-libraries" class="act-btn nav-btn" title="Library Manager (Ctrl+B)" aria-label="Library manager">
+                    <i class="ph-bold ph-books text-lg"></i>
+                </button>
+                <button type="button" onclick="switchMainView('view-fleets')" id="nav-fleets" class="act-btn nav-btn" title="Fleet & Device Registry" aria-label="Fleet and device registry">
+                    <i class="ph-bold ph-hard-drives text-lg"></i>
+                </button>
+                <button type="button" onclick="switchMainView('view-collab')" id="nav-collab" class="act-btn nav-btn" title="Team Collaboration & Shared Node Access" aria-label="Team collaboration">
+                    <i class="ph-bold ph-users-three text-lg"></i>
+                    <span id="collab-sidebar-badge" class="hidden absolute top-1 right-1 min-w-[14px] h-[14px] px-1 rounded-full text-[9px] font-mono font-bold leading-[14px] text-center"></span>
+                </button>
+            </div>
+            <div class="flex flex-col items-center gap-1">
+                <button type="button" onclick="switchMainView('view-settings')" id="nav-settings" class="act-btn nav-btn" title="Preferences & Cloud Settings (Ctrl+,)" aria-label="Preferences and cloud settings">
+                    <i class="ph-bold ph-gear text-lg"></i>
+                </button>
+            </div>
+        </aside>
+
+        <!-- ZONE 2B: COLLAPSIBLE DOCKED SIDEBAR DRAWER (pushes editor cleanly, resizable) -->
+        <aside id="ide-sidebar-drawer" class="is-collapsed" aria-label="Side bar">
+
+            <!-- DRAWER PANEL A: SKETCHBOOK & EXAMPLES -->
+            <div id="sidebar-panel-explorer" class="hidden flex-1 flex-col min-h-0">
+                <div class="h-8 px-3 border-b border-ardBorder flex items-center justify-between flex-shrink-0 select-none">
+                    <span class="text-[11px] font-semibold uppercase tracking-wider text-ardTextMuted">Sketchbook</span>
+                    <div class="flex items-center gap-1">
+                        <button type="button" onclick="promptNewSketchFile()" class="w-6 h-6 rounded flex items-center justify-center text-ardTextMuted hover:text-ardTeal hover:bg-ardHover" title="New .h / .cpp File">
+                            <i class="ph-bold ph-file-plus text-xs"></i>
+                        </button>
+                        <button type="button" onclick="newSketch()" class="w-6 h-6 rounded flex items-center justify-center text-ardTextMuted hover:text-ardTextMain hover:bg-ardHover" title="Reset Sketch">
+                            <i class="ph-bold ph-arrow-counter-clockwise text-xs"></i>
+                        </button>
+                        <button type="button" onclick="closeSidebarDrawer()" class="w-6 h-6 rounded flex items-center justify-center text-ardTextMuted hover:text-ardTextMain hover:bg-ardHover" title="Close Side Bar">
+                            <i class="ph-bold ph-x text-xs"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="flex-1 overflow-y-auto p-2 space-y-3 min-h-0">
+                    <div>
+                        <div class="px-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-ardTextMuted flex items-center justify-between">
+                            <span>Current Sketch</span>
+                            <span id="explorer-file-count" class="font-mono tabular-nums">1</span>
+                        </div>
+                        <div id="explorer-files-list" class="space-y-0.5 text-xs"></div>
+                    </div>
+                    <div class="border-t border-ardBorder pt-2.5">
+                        <div class="px-1.5 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-ardTextMuted flex items-center justify-between">
+                            <span>Examples</span>
+                            <button type="button" onclick="populateLibraryExamples()" class="text-ardTextMuted hover:text-ardTeal" title="Reload examples"><i class="ph-bold ph-arrows-clockwise text-[10px]"></i></button>
+                        </div>
+                        <input type="text" id="sidebar-example-filter" placeholder="Filter examples..." oninput="renderSidebarExamples(this.value)" class="flat-input w-full px-2 py-1 rounded text-[11px] font-mono mb-1.5">
+                        <div id="explorer-examples-list" class="space-y-0.5 text-xs max-h-96 overflow-y-auto"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- DRAWER PANEL B: PROJECT-WIDE SEARCH & REPLACE -->
+            <div id="sidebar-panel-search" class="hidden flex-1 flex-col min-h-0">
+                <div class="h-8 px-3 border-b border-ardBorder flex items-center justify-between flex-shrink-0 select-none">
+                    <span class="text-[11px] font-semibold uppercase tracking-wider text-ardTextMuted">Search</span>
+                    <button type="button" onclick="closeSidebarDrawer()" class="w-6 h-6 rounded flex items-center justify-center text-ardTextMuted hover:text-ardTextMain hover:bg-ardHover" title="Close Side Bar">
+                        <i class="ph-bold ph-x text-xs"></i>
+                    </button>
+                </div>
+                <div class="p-2.5 border-b border-ardBorder space-y-2 flex-shrink-0">
+                    <div class="flex items-center gap-1">
+                        <input type="text" id="proj-search-input" placeholder="Search in sketch files..." oninput="runProjectSearch()" onkeydown="if(event.key==='Enter') runProjectSearch()" class="flat-input flex-1 min-w-0 px-2 py-1 rounded text-xs font-mono">
+                        <button type="button" id="sf-case" onclick="toggleSearchFlag('case')" class="search-flag-btn w-6 h-6 rounded border border-ardBorder text-[10px] font-mono font-bold text-ardTextMuted hover:text-ardTextMain" title="Match Case">Aa</button>
+                        <button type="button" id="sf-word" onclick="toggleSearchFlag('word')" class="search-flag-btn w-6 h-6 rounded border border-ardBorder text-[10px] font-mono font-bold text-ardTextMuted hover:text-ardTextMain" title="Match Whole Word">ab</button>
+                        <button type="button" id="sf-regex" onclick="toggleSearchFlag('regex')" class="search-flag-btn w-6 h-6 rounded border border-ardBorder text-[10px] font-mono font-bold text-ardTextMuted hover:text-ardTextMain" title="Use Regular Expression">.*</button>
+                    </div>
+                    <div class="flex items-center gap-1">
+                        <input type="text" id="proj-replace-input" placeholder="Replace with..." class="flat-input flex-1 min-w-0 px-2 py-1 rounded text-xs font-mono">
+                        <button type="button" onclick="replaceAllInProject()" class="px-2 h-6 rounded border border-ardBorder bg-ardCard hover:bg-ardHover text-[10px] font-medium text-ardTextMain whitespace-nowrap" title="Replace all matches across sketch files">Replace All</button>
+                    </div>
+                    <div id="proj-search-summary" class="text-[10px] text-ardTextMuted font-mono tabular-nums">Type to search across .ino, .h, .cpp files.</div>
+                </div>
+                <div id="proj-search-results" class="flex-1 overflow-y-auto p-2 space-y-1 text-xs min-h-0"></div>
+            </div>
+        </aside>
+
+        <!-- Sidebar horizontal resize handle -->
+        <div id="sidebar-resizer" class="is-hidden" title="Drag to resize sidebar"></div>
+
+        <!-- MAIN WORKSPACE COLUMN (Center Editor/Views + Bottom Panel) -->
+        <div class="flex-1 flex flex-col min-w-0 bg-ardPanel">
+            <div class="flex-1 flex flex-col min-h-0 relative">
+

@@ -1,0 +1,196 @@
+                <!-- VIEW 4: SETTINGS & CLOUD CONFIG -->
+                <main id="view-settings" class="flex-1 overflow-y-auto p-8 view-hidden">
+                    <div class="max-w-2xl mx-auto w-full flex flex-col gap-6 pb-8">
+                        <div class="border-b border-ardBorder pb-4 space-y-3">
+                            <div>
+                                <h2 class="text-2xl font-bold text-white flex items-center gap-2.5">
+                                    <i class="ph-bold ph-sliders-horizontal text-ardTeal"></i> Cloud & Environment Settings
+                                </h2>
+                                <p class="text-xs text-ardTextMuted mt-1">Normal users only need to click <strong class="text-ardTextMain">Continue with Google</strong> — all custom credentials below are <span class="text-ardTeal font-medium">Optional (Advanced / Self-Hosting Only)</span>.</p>
+                            </div>
+                            <div id="settings-health-strip" class="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                                <span id="health-pill-cli" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-ardCard border border-ardBorder text-ardTextMuted"><span class="w-1.5 h-1.5 rounded-full bg-gray-500"></span> Arduino CLI</span>
+                                <span id="health-pill-r2" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-ardCard border border-ardBorder text-ardTextMuted"><span class="w-1.5 h-1.5 rounded-full bg-gray-500"></span> Cloudflare R2</span>
+                                <span id="health-pill-worker" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-ardCard border border-ardBorder text-ardTextMuted"><span class="w-1.5 h-1.5 rounded-full bg-gray-500"></span> Worker Gateway</span>
+                                <span id="health-pill-ngrok" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-ardCard border border-ardBorder text-ardTextMuted"><span class="w-1.5 h-1.5 rounded-full bg-gray-500"></span> Ngrok Tunnel</span>
+                                <span id="health-pill-oauth" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-ardCard border border-ardBorder text-ardTextMuted"><span class="w-1.5 h-1.5 rounded-full bg-gray-500"></span> Google OAuth</span>
+                            </div>
+                        </div>
+
+                        <div class="bg-ardCard border border-ardBorder rounded-xl p-6 shadow-xl space-y-5">
+                            <div>
+                                <h3 class="text-xs font-semibold text-white uppercase tracking-wider mb-1 flex items-center gap-1.5">
+                                    <i class="ph-bold ph-cloud text-ardTeal"></i> Cloudflare R2 Direct Keys <span class="text-[10px] font-normal normal-case text-ardTextMuted ml-1">— Optional (Advanced / Self-Hosting Only)</span>
+                                </h3>
+                                <p class="text-[11px] text-ardTextMuted mb-3">Only needed if you bypass the Worker gateway and upload directly via S3-compatible R2 keys.</p>
+                                <div class="space-y-3">
+                                    <div>
+                                        <label class="block text-xs text-ardTextMuted mb-1">R2 Account ID</label>
+                                        <input type="text" id="cfg_r2_account" class="flat-input w-full p-2.5 rounded-lg text-xs font-mono text-white">
+                                    </div>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div>
+                                            <label class="block text-xs text-ardTextMuted mb-1">R2 Access Key</label>
+                                            <input type="text" id="cfg_r2_access" class="flat-input w-full p-2.5 rounded-lg text-xs font-mono text-white">
+                                        </div>
+                                        <div>
+                                            <label class="block text-xs text-ardTextMuted mb-1">R2 Secret Key</label>
+                                            <div class="relative">
+                                                <input type="password" id="cfg_r2_secret" class="flat-input w-full p-2.5 pr-9 rounded-lg text-xs font-mono text-white">
+                                                <button type="button" onclick="togglePassword('cfg_r2_secret', this)" class="absolute right-2 top-2 p-1 rounded text-ardTextMuted hover:text-white hover:bg-ardHover transition-colors" title="Show / Hide R2 Secret Key"><i class="ph-bold ph-eye text-xs pointer-events-none"></i></button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs text-ardTextMuted mb-1">R2 Bucket Name</label>
+                                        <input type="text" id="cfg_r2_bucket" class="flat-input w-full p-2.5 rounded-lg text-xs font-mono text-white">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="pt-4 border-t border-ardBorder">
+                                <h3 class="text-xs font-semibold text-white uppercase tracking-wider mb-1 flex items-center gap-1.5">
+                                    <i class="ph-bold ph-shield-check text-ardTeal"></i> Cloudflare Worker & Google OAuth <span class="text-[10px] font-normal normal-case text-ardTextMuted ml-1">— Optional (Advanced / Self-Hosting Only)</span>
+                                </h3>
+                                <p class="text-[11px] text-ardTextMuted mb-3">Standard users simply click <strong class="text-ardTextMain">Sign in with Google</strong> — OAuth code exchange and token refresh are handled securely by the Worker.</p>
+                                <div class="space-y-3">
+                                    <div>
+                                        <label class="block text-xs text-ardTextMuted mb-1">Cloudflare Worker Base URL</label>
+                                        <input type="text" id="cfg_worker_url" placeholder="https://airlift-gateway.your-subdomain.workers.dev" class="flat-input w-full p-2.5 rounded-lg text-xs font-mono text-white">
+                                    </div>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div>
+                                            <label class="block text-xs text-ardTextMuted mb-1">Google Client ID</label>
+                                            <input type="text" id="cfg_google_client_id" placeholder="your-client-id.apps..." class="flat-input w-full p-2.5 rounded-lg text-xs font-mono text-white">
+                                        </div>
+                                        <div>
+                                            <label class="block text-xs text-ardTextMuted mb-1">Google Client Secret</label>
+                                            <div class="relative">
+                                                <input type="password" id="cfg_google_client_secret" placeholder="Optional client secret" class="flat-input w-full p-2.5 pr-9 rounded-lg text-xs font-mono text-white">
+                                                <button type="button" onclick="togglePassword('cfg_google_client_secret', this)" class="absolute right-2 top-2 p-1 rounded text-ardTextMuted hover:text-white hover:bg-ardHover transition-colors" title="Show / Hide Client Secret"><i class="ph-bold ph-eye text-xs pointer-events-none"></i></button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div>
+                                            <label class="block text-xs text-ardTextMuted mb-1">Google Account Email</label>
+                                            <input type="email" id="cfg_google_email" placeholder="you@gmail.com" class="flat-input w-full p-2.5 rounded-lg text-xs font-mono text-white">
+                                        </div>
+                                        <div>
+                                            <label class="block text-xs text-ardTextMuted mb-1">Google Sub (User ID)</label>
+                                            <input type="text" id="cfg_google_sub" placeholder="Google User Sub ID" class="flat-input w-full p-2.5 rounded-lg text-xs font-mono text-white">
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs text-ardTextMuted mb-1">Google ID Token (Bearer)</label>
+                                        <div class="relative">
+                                            <input type="password" id="cfg_google_id_token" placeholder="OAuth ID token" class="flat-input w-full p-2.5 pr-9 rounded-lg text-xs font-mono text-white">
+                                            <button type="button" onclick="togglePassword('cfg_google_id_token', this)" class="absolute right-2 top-2 p-1 rounded text-ardTextMuted hover:text-white hover:bg-ardHover transition-colors" title="Show / Hide ID Token"><i class="ph-bold ph-eye text-xs pointer-events-none"></i></button>
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center gap-3 pt-2">
+                                        <button type="button" onclick="cloudSyncUpload()" class="flex-1 py-2 px-3 bg-ardHover hover:bg-ardBorder border border-ardBorder text-white text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5">
+                                            <i class="ph-bold ph-cloud-arrow-up text-ardTeal"></i> Upload DB to Cloud
+                                        </button>
+                                        <button type="button" onclick="cloudSyncDownload()" class="flex-1 py-2 px-3 bg-ardHover hover:bg-ardBorder border border-ardBorder text-white text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5">
+                                            <i class="ph-bold ph-cloud-arrow-down text-cyan-400"></i> Download DB from Cloud
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="pt-4 border-t border-ardBorder">
+                                <h3 class="text-xs font-semibold text-white uppercase tracking-wider mb-1 flex items-center gap-1.5">
+                                    <i class="ph-bold ph-globe text-ardTeal"></i> Ngrok Static Domain & Auth <span class="text-[10px] font-normal normal-case text-ardTextMuted ml-1">— Optional (Advanced / Self-Hosting Only)</span>
+                                </h3>
+                                <p class="text-[11px] text-ardTextMuted mb-3">Cloud Mode works with Cloudflare Worker + R2 alone. Ngrok only starts when both token and static domain are provided.</p>
+                                <div class="space-y-3">
+                                    <div>
+                                        <label class="block text-xs text-ardTextMuted mb-1">Ngrok Static Domain</label>
+                                        <input type="text" id="cfg_ngrok_domain" class="flat-input w-full p-2.5 rounded-lg text-xs font-mono text-white">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs text-ardTextMuted mb-1">Ngrok Authtoken (Optional)</label>
+                                        <div class="relative">
+                                            <input type="password" id="cfg_ngrok_token" class="flat-input w-full p-2.5 pr-9 rounded-lg text-xs font-mono text-white">
+                                            <button type="button" onclick="togglePassword('cfg_ngrok_token', this)" class="absolute right-2 top-2 p-1 rounded text-ardTextMuted hover:text-white hover:bg-ardHover transition-colors" title="Show / Hide Ngrok Authtoken"><i class="ph-bold ph-eye text-xs pointer-events-none"></i></button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="pt-2">
+                                <button onclick="saveSettings()" class="w-full py-2.5 px-4 bg-ardTeal hover:bg-[#009b9d] text-white font-semibold text-xs rounded-lg transition-colors">
+                                    Save Configuration to .env
+                                </button>
+                            </div>
+                        </div>
+                        <div class="bg-ardCard border border-ardBorder rounded-xl p-6 shadow-xl space-y-4">
+                            <div>
+                                <h3 class="text-xs font-semibold text-white uppercase tracking-wider mb-1 flex items-center gap-1.5">
+                                    <i class="ph-bold ph-cpu text-ardTeal"></i> Device & Firmware Options
+                                </h3>
+                                <p class="text-xs text-ardTextMuted mb-3">Applied to every Verify, Deploy and USB provisioning. Stored locally in airlift_prefs.json and never synced to the cloud.</p>
+                                <div class="space-y-3">
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div class="min-w-0">
+                                            <label class="block text-xs text-ardTextMuted mb-1">OTA check interval (seconds)</label>
+                                            <input type="number" min="0" max="3600" id="opt_poll_seconds" class="flat-input w-full p-2.5 rounded-lg text-xs font-mono text-white">
+                                            <p class="text-[10px] text-ardTextMuted mt-1">0 = only at boot. LAN nodes also get an instant nudge when you deploy.</p>
+                                        </div>
+                                        <div class="min-w-0">
+                                            <label class="block text-xs text-ardTextMuted mb-1">Wi-Fi mode for sketches</label>
+                                            <select id="opt_net_mode" class="flat-input w-full p-2.5 rounded-lg text-xs text-white cursor-pointer">
+                                                <option value="auto">Auto-detect from the sketch</option>
+                                                <option value="sta">Wi-Fi client only (STA)</option>
+                                                <option value="ap_sta">STA + AP together (OTA stays alive)</option>
+                                                <option value="ota_ap">OTA check at boot, then AP only</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div class="min-w-0">
+                                            <label class="block text-xs text-ardTextMuted mb-1">AP-only mode: re-check for updates every (minutes)</label>
+                                            <input type="number" min="0" max="1440" id="opt_ap_window" class="flat-input w-full p-2.5 rounded-lg text-xs font-mono text-white">
+                                            <p class="text-[10px] text-ardTextMuted mt-1">0 = never. AP clients blip for a few seconds while the radio joins your router.</p>
+                                        </div>
+                                        <div class="flex items-center">
+                                            <label class="flex items-center gap-2 text-xs text-ardTextMain cursor-pointer">
+                                                <input type="checkbox" id="opt_serial_mirror" class="rounded border-ardBorder"> Mirror Serial output to the LAN serial monitor
+                                            </label>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs text-ardTextMuted mb-1">Folder for compiled .bin files</label>
+                                        <div class="flex gap-2">
+                                            <input type="text" id="opt_bin_dir" placeholder="(none) - pick a folder to auto-save a copy of every new build" class="flat-input flex-1 min-w-0 p-2.5 rounded-lg text-xs font-mono text-white">
+                                            <button type="button" onclick="browseBinDir()" class="flex-shrink-0 px-3 rounded-lg border border-ardBorder bg-ardPanel hover:bg-ardHover text-xs text-white">Browse...</button>
+                                        </div>
+                                    </div>
+                                    <button onclick="saveDeviceOptions()" class="w-full py-2.5 px-4 bg-ardTeal hover:bg-[#009b9d] text-white font-semibold text-xs rounded-lg transition-colors">Save device options</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Offline Multi-PC Encrypted Device Transfer -->
+                        <div class="bg-ardCard border border-ardBorder rounded-xl p-5 space-y-3">
+                            <div>
+                                <h3 class="text-xs font-semibold text-white uppercase tracking-wider mb-1 flex items-center gap-1.5">
+                                    <i class="ph-bold ph-shield-check text-ardTeal"></i> Offline Multi-PC Device Transfer
+                                </h3>
+                                <p class="text-xs text-ardTextMuted">Move provisioned boards and fleets between PCs without Google Sign-In. Backups are encrypted with AES-256-GCM (PBKDF2-SHA256) and never include OAuth tokens or Wi-Fi passwords.</p>
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <button type="button" onclick="openExportDevicesModal()" class="px-3.5 py-2 rounded-lg bg-ardPanel hover:bg-ardHover border border-ardBorder text-xs text-white font-medium flex items-center gap-1.5 cursor-pointer">
+                                    <i class="ph-bold ph-export text-ardTeal"></i> Export Devices
+                                </button>
+                                <button type="button" onclick="openImportDevicesModal()" class="px-3.5 py-2 rounded-lg bg-ardPanel hover:bg-ardHover border border-ardBorder text-xs text-white font-medium flex items-center gap-1.5 cursor-pointer">
+                                    <i class="ph-bold ph-upload-simple text-cyan-400"></i> Import Devices
+                                </button>
+                            </div>
+                        </div>
+
+                    </div>
+                </main>
+            </div>
+

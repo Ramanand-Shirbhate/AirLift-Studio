@@ -1,8 +1,8 @@
-name = "wifey-gateway"
+name = "airlift-gateway"
 main = "index.js"
 compatibility_date = "2024-03-20"
 
 [[r2_buckets]]
 binding = "FIRMWARE_BUCKET"
-# IMPORTANT: Change this if your actual R2 bucket name is different
+# Kept as "wifey-firmware" to preserve existing cloud R2 data
 bucket_name = "wifey-firmware"

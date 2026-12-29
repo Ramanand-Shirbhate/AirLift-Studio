@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="color-scheme" content="dark light">
+    <meta name="airlift-token" content="{{ session_token }}">
+    <link rel="icon" type="image/svg+xml" href="/static/icons/airlift.svg">
+    <link rel="icon" type="image/png" href="/static/icons/favicon.png">
+    <script>
+        (function() {
+            try {
+                var saved = localStorage.getItem('wifey_theme') || 'dark';
+                var resolved = saved === 'system'
+                    ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+                    : saved;
+                document.documentElement.setAttribute('data-theme', resolved);
+                document.documentElement.setAttribute('data-theme-pref', saved);
+                var meta = document.querySelector('meta[name="color-scheme"]');
+                if (meta) {
+                    meta.content = saved === 'system' ? 'light dark' : (resolved === 'light' ? 'light' : 'dark');
+                }
+            } catch (e) {}
+        })();
+    </script>
+    <title>AirLift Studio</title>
+    <script src="/static/vendor/tailwind/tailwindcss.min.js"></script>
+    <link rel="stylesheet" href="/static/vendor/phosphor/bold/style.css">
+    <link rel="stylesheet" href="/static/vendor/fonts/fonts.css">
+    <link rel="stylesheet" href="/static/vendor/codemirror/codemirror.min.css">
+    <link rel="stylesheet" href="/static/vendor/codemirror/addon/dialog/dialog.min.css">
+    <link rel="stylesheet" href="/static/vendor/codemirror/addon/fold/foldgutter.min.css">
+    <script src="/static/vendor/codemirror/codemirror.min.js"></script>
+    <script src="/static/vendor/codemirror/mode/clike/clike.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/mode/overlay.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/selection/active-line.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/edit/matchbrackets.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/edit/closebrackets.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/comment/comment.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/dialog/dialog.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/search/searchcursor.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/search/search.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/fold/foldcode.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/fold/foldgutter.min.js"></script>
+    <script src="/static/vendor/codemirror/addon/fold/brace-fold.min.js"></script>
+
+    <script>
+        const NGROK_API_URL = "{{ ngrok_url }}";
+        const AIRLIFT_R2_BUCKET = "{{ r2_bucket }}";
+        const AIRLIFT_APP_VERSION = "{{ app_version }}";
+    </script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        ardBg: 'var(--bg-chrome)',
+                        ardPanel: 'var(--bg-panel)',
+                        ardCard: 'var(--bg-surface)',
+                        ardBorder: 'var(--border-subtle)',
+                        ardTeal: 'var(--accent)',
+                        ardTealGlow: 'var(--accent-hover)',
+                        ardHover: 'var(--bg-hover)',
+                        ardTextMain: 'var(--text-primary)',
+                        ardTextMuted: 'var(--text-muted)'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'Segoe UI', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <link rel="stylesheet" href="/static/css/tokens.css">
+    <link rel="stylesheet" href="/static/css/layout.css">
+    <link rel="stylesheet" href="/static/css/components.css">
+</head>
+<body class="h-screen w-screen flex flex-col text-sm antialiased selection:bg-ardTeal selection:text-white">
+    {% include "partials/modals.html" %}
+    {% include "partials/menu_bar.html" %}
+    {% include "partials/toolbar.html" %}
+    {% include "partials/sidebar.html" %}
+            {% include "partials/view_editor.html" %}
+            {% include "partials/view_usb.html" %}
+            {% include "partials/view_libraries.html" %}
+            {% include "partials/view_fleets.html" %}
+            {% include "partials/view_collab.html" %}
+            {% include "partials/view_settings.html" %}
+    {% include "partials/bottom_panel.html" %}
+
+    <!-- Classic ordered scripts (global scope preserved for inline HTML handlers) -->
+    <script src="/static/js/core.js"></script>
+    <script src="/static/js/theme_menu.js"></script>
+    <script src="/static/js/editor.js"></script>
+    <script src="/static/js/build_deploy.js"></script>
+    <script src="/static/js/usb_prov.js"></script>
+    <script src="/static/js/libraries.js"></script>
+    <script src="/static/js/fleets.js"></script>
+    <script src="/static/js/collab.js"></script>
+    <script src="/static/js/serial_plotter.js"></script>
+    <script src="/static/js/settings_auth.js"></script>
+    <script src="/static/js/updater.js"></script>
+    <script src="/static/js/init.js"></script>
+</body>
+</html>

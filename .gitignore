@@ -1,19 +1,45 @@
-# Secrets and Local Database
+# Virtual Environments
+venv/
+.venv/
+env/
+
+# Secrets & Local Runtime Databases (AirLift + legacy WiFeY)
 .env
+.env.*
+!.env.example
+airlift_db.json
 wifey_db.json
-*.tmp
+airlift_prefs.json
+wifey_prefs.json
+workspace_autosave.json
+secrets.bin
+secrets.json
+pinggy.pid
+*.airlift-backup
 
-# Arduino CLI & App Caches
-core_cache/
-build_cache/
-
-# PyInstaller Build Outputs
+# Runtime, Cache & Build Artifacts
 build/
 dist/
-*.spec
+*.spec.bak
 *.exe
-
-# Python specifics
-__pycache__/
-*.pyc
+build_cache/
+core_cache/
+cloud_vault/
+firmware_storage/
+sketch_source/
+webview_data/
 .wrangler/
+updates/
+ssh/
+
+# Python, OS & IDE Clutter
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+*.bak
+.vscode/
+.idea/
