@@ -17,7 +17,11 @@ bp = Blueprint("pages", __name__)
 @bp.route("/")
 def index():
     if not SETUP_STATE["done"]:
-        return render_template_string(SETUP_HTML, session_token=state.SESSION_TOKEN)
+        return render_template_string(
+            SETUP_HTML,
+            session_token=state.SESSION_TOKEN,
+            app_version=config.APP_VERSION,
+        )
     return render_template(
         "index.html",
         ngrok_url=state.CLOUD_STATUS["ngrok_url"],

@@ -84,16 +84,55 @@ def _first_path(result):
 
 class DesktopApi:
     """Lets the UI open real OS dialogs and sync native OS window appearance."""
-    def __init__(self, window=None, close_state=None):
+    def __init__(self, window=None, close_state=None, window_mode=None, saved_bounds=None):
         self._window = window
         self._close_state = close_state if close_state is not None else {
             "is_dirty": False,
             "force_close": False,
             "prompt_open": False,
         }
+        self._window_mode = window_mode if window_mode is not None else {"in_setup": False}
+        self._saved_bounds = saved_bounds if isinstance(saved_bounds, dict) else {}
 
     def set_window(self, window):
         self._window = window
+
+    def expand_to_ide_window(self):
+        """Expands the compact 560x520 first-run setup window to full IDE dimensions off the JS thread."""
+        self._window_mode["in_setup"] = False
+        w = self._get_win()
+        if w is None:
+            return False
+
+        def _expand():
+            try:
+                saved = prefs.get("window_bounds")
+                b = saved if isinstance(saved, dict) else (self._saved_bounds or {})
+                tw = max(960, int(b.get("width") or 1280))
+                th = max(620, int(b.get("height") or 820))
+                try:
+                    w.set_title("AirLift Studio")
+                except Exception:
+                    pass
+                w.resize(tw, th)
+                sx, sy = b.get("x"), b.get("y")
+                if sx is not None and sy is not None:
+                    try:
+                        w.move(int(sx), int(sy))
+                    except Exception:
+                        pass
+                if b.get("maximized"):
+                    try:
+                        w.maximize()
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+
+        t = threading.Timer(0.02, _expand)
+        t.daemon = True
+        t.start()
+        return True
 
     def set_dirty_state(self, is_dirty=False):
         """Instant non-blocking update of editor dirty state from JS."""

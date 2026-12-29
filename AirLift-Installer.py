@@ -23,7 +23,7 @@ if hasattr(sys.stdout, "reconfigure"):
         pass
 
 APP_NAME = "AirLift Studio"
-APP_VERSION = "2.0.2"
+APP_VERSION = "2.0.3"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 VENV_DIR = os.path.join(BASE_DIR, "venv")
 DOCS_DIR = os.path.join(BASE_DIR, "docs")
@@ -815,37 +815,37 @@ def run_gui_mode(initial_mode=None):
     import tkinter as tk
     from tkinter import ttk, messagebox, scrolledtext
 
-    # Classic Installer Palette with AirLift Studio Teal Tint
-    BG_WIN      = "#f4f7f8"   # Clean light wizard canvas
-    BG_CARD     = "#ffffff"   # Crisp raised option card
-    BG_FOOTER   = "#e7eef0"   # Classic bottom button bar
-    BG_SIDE     = "#0f2027"   # Deep slate-teal brand sidebar
-    BG_SIDE_ALT = "#162d36"   # Subtle gradient band
-    BORDER      = "#d2dde1"
-    BORDER_SOFT = "#e1eaed"
-    TEAL        = "#009ea0"   # Primary AirLift tint
-    TEAL_DARK   = "#007f82"
-    TEAL_SOFT   = "#e6f5f5"
-    TEAL_BORDER = "#8fd4d5"
-    TEXT        = "#16232a"
-    MUTED       = "#556a74"
-    WHITE       = "#ffffff"
-    GREEN       = "#0d8a5f"
-    GREEN_SOFT  = "#e6f6f0"
-    AMBER       = "#b87400"
-    DANGER      = "#c23048"
-    DANGER_DARK = "#a12438"
-    DANGER_SOFT = "#fdf0f2"
-    DANGER_BDR  = "#eabbc3"
+    # Dark-slate AirLift Studio floating installer palette
+    BG_WIN      = "#14161b"   # Main window canvas
+    BG_CARD     = "#1a1c23"   # Raised card / surface
+    BG_CARD_ALT = "#20232b"   # Hover / elevated surface
+    BG_LOG      = "#0f1116"   # Monospace log console
+    BG_FOOTER   = "#181a20"   # Bottom action bar
+    BORDER      = "#2a2d37"
+    BORDER_HI   = "#3b404e"
+    TEAL        = "#00b4b6"   # Primary AirLift teal
+    TEAL_DARK   = "#0e9395"
+    TEAL_SOFT   = "#122b2e"
+    TEAL_BORDER = "#1f5a5c"
+    TEXT        = "#e4e7ef"
+    MUTED       = "#8a92a4"
+    WHITE       = "#f8fafc"
+    GREEN       = "#34d399"
+    GREEN_SOFT  = "#102821"
+    DANGER      = "#f43f5e"
+    DANGER_DARK = "#be123c"
+    DANGER_SOFT = "#2a141a"
+    DANGER_BDR  = "#5e2230"
 
-    root = tk.Tk()
-    root.title(f"{APP_NAME} Setup")
+    root = tk.Tk(className="airlift-studio-installer")
+    root.title(f"{APP_NAME} Installer")
     root.configure(bg=BG_WIN)
+
+    _ico_path = os.path.join(BASE_DIR, "frontend", "static", "icons", "airlift.ico")
+    _png_path = os.path.join(BASE_DIR, "frontend", "static", "icons", "airlift-desktop-256.png")
+    if not os.path.isfile(_png_path):
+        _png_path = os.path.join(BASE_DIR, "frontend", "static", "icons", "favicon.png")
     try:
-        _ico_path = os.path.join(BASE_DIR, "frontend", "static", "icons", "airlift.ico")
-        _png_path = os.path.join(BASE_DIR, "frontend", "static", "icons", "airlift-desktop-256.png")
-        if not os.path.isfile(_png_path):
-            _png_path = os.path.join(BASE_DIR, "frontend", "static", "icons", "favicon.png")
         if os.name == "nt" and os.path.isfile(_ico_path):
             root.iconbitmap(_ico_path)
         if os.path.isfile(_png_path):
@@ -854,35 +854,42 @@ def run_gui_mode(initial_mode=None):
     except Exception:
         pass
 
-    # Load native Tkinter PNG logo for sidebar branding (no Pillow required at runtime)
-    _sidebar_logo_img = None
-    try:
-        _banner_path = os.path.join(BASE_DIR, "frontend", "static", "icons", "airlift-installer-banner.png")
-        if os.path.isfile(_banner_path):
-            _sidebar_logo_img = tk.PhotoImage(file=_banner_path)
-            root._airlift_sidebar_logo = _sidebar_logo_img
-    except Exception:
-        _sidebar_logo_img = None
+    # Crisp 52x52 header logo (uses Pillow LANCZOS when available, else integer subsample)
+    _header_logo_img = None
+    if os.path.isfile(_png_path):
+        try:
+            from PIL import Image, ImageTk
+            _pil_img = Image.open(_png_path).convert("RGBA").resize((52, 52), Image.LANCZOS)
+            _header_logo_img = ImageTk.PhotoImage(_pil_img)
+        except Exception:
+            try:
+                _raw_logo = tk.PhotoImage(file=_png_path)
+                _w = _raw_logo.width()
+                if _w >= 120:
+                    _factor = max(2, round(_w / 52))
+                    _header_logo_img = _raw_logo.subsample(_factor, _factor)
+                else:
+                    _header_logo_img = _raw_logo
+            except Exception:
+                _header_logo_img = None
+    if _header_logo_img is not None:
+        root._airlift_header_logo = _header_logo_img
 
-    # DPI-aware sizing so headers and footer buttons never clip at 125%/150%/175% Windows scaling
+    # Compact centered floating window (580x520, DPI-aware, never maximized)
     try:
         dpi_scale = max(1.0, root.winfo_fpixels("1i") / 96.0)
     except Exception:
         dpi_scale = 1.0
     sw = root.winfo_screenwidth()
     sh = root.winfo_screenheight()
-    W = min(int(780 * dpi_scale), sw - 60)
-    H = min(int(580 * dpi_scale), sh - 80)
-    root.minsize(min(int(700 * dpi_scale), sw - 80), min(int(520 * dpi_scale), sh - 100))
-    root.resizable(True, True)
-
-    # Center on screen
+    W = min(int(580 * dpi_scale), max(460, sw - 40))
+    H = min(int(520 * dpi_scale), max(440, sh - 60))
+    root.resizable(False, False)
     root.update_idletasks()
     sx = max(0, (sw - W) // 2)
-    sy = max(20, (sh - H) // 2 - 20)
+    sy = max(0, (sh - H) // 2 - 16)
     root.geometry(f"{W}x{H}+{sx}+{sy}")
 
-    # Subtle custom ttk styling
     style = ttk.Style(root)
     try:
         style.theme_use("clam")
@@ -890,21 +897,21 @@ def run_gui_mode(initial_mode=None):
         pass
     style.configure(
         "AirLift.Horizontal.TProgressbar",
-        troughcolor="#dce6e9",
+        troughcolor="#20232b",
         background=TEAL,
         bordercolor=BORDER,
         lightcolor=TEAL,
         darkcolor=TEAL_DARK,
-        thickness=12,
+        thickness=8,
     )
     style.configure(
         "AirLiftDanger.Horizontal.TProgressbar",
-        troughcolor="#eddadd",
+        troughcolor="#2a1a1f",
         background=DANGER,
         bordercolor=DANGER_BDR,
         lightcolor=DANGER,
         darkcolor=DANGER_DARK,
-        thickness=12,
+        thickness=8,
     )
 
     # --- Shared Wizard State ---
@@ -913,12 +920,10 @@ def run_gui_mode(initial_mode=None):
         "page": "welcome",         # welcome | options | progress | finish
         "mode": "install",         # install | update | uninstall
         "busy": False,
-        "result": None,            # ("ok"|"error", payload_or_msg)
-        "show_details": False,
+        "result": None,
         "log_lines": [],
     }
 
-    # Option vars
     var_desktop = tk.BooleanVar(value=True)
     var_startmenu = tk.BooleanVar(value=True)
     var_autolaunch = tk.BooleanVar(value=True)
@@ -939,119 +944,190 @@ def run_gui_mode(initial_mode=None):
     def push_status(text, pct=None):
         log_queue.put(("status", (text, pct)))
 
-    # --- Canvas Artwork Helpers (Zero External Assets!) ---
-    def draw_chip_icon(canvas, cx, cy, size, stroke="#00d2d4", fill=None):
-        s = size
-        h = s / 2
-        # Pins
-        for offset in (-s * 0.28, 0, s * 0.28):
-            canvas.create_line(cx + offset, cy - h - s * 0.16, cx + offset, cy - h, fill=stroke, width=2)
-            canvas.create_line(cx + offset, cy + h, cx + offset, cy + h + s * 0.16, fill=stroke, width=2)
-            canvas.create_line(cx - h - s * 0.16, cy + offset, cx - h, cy + offset, fill=stroke, width=2)
-            canvas.create_line(cx + h, cy + offset, cx + h + s * 0.16, cy + offset, fill=stroke, width=2)
-        # Outer body
-        canvas.create_rectangle(cx - h, cy - h, cx + h, cy + h, outline=stroke, width=2.5, fill=fill or "")
-        # Inner core
-        ih = s * 0.24
-        canvas.create_rectangle(cx - ih, cy - ih, cx + ih, cy + ih, outline=stroke, width=2)
+    # --- Graphical Elevation Helper (pkexec first, masked password modal -> sudo -S stdin fallback) ---
+    def prompt_masked_password(reason="Administrator privileges are required to continue."):
+        """Displays a themed masked password dialog and returns the entered string (or None if cancelled)."""
+        pw_holder = {"value": None}
+        dlg = tk.Toplevel(root)
+        dlg.title("Authentication Required")
+        dlg.configure(bg=BG_WIN)
+        dlg.resizable(False, False)
+        dlg.transient(root)
 
-    def build_brand_sidebar(parent, mode_icon="chip", caption="OTA Compiler &\nFleet Manager"):
-        sb_w = int(198 * min(dpi_scale, 1.35))
-        c = tk.Canvas(parent, width=sb_w, bg=BG_SIDE, highlightthickness=0, bd=0)
-        c.pack(side="left", fill="y")
+        dw, dh = 400, 210
+        dlg.update_idletasks()
+        px = root.winfo_x() + max(0, (root.winfo_width() - dw) // 2)
+        py = root.winfo_y() + max(0, (root.winfo_height() - dh) // 2)
+        dlg.geometry(f"{dw}x{dh}+{max(0, px)}+{max(0, py)}")
 
-        def _redraw(event=None):
-            c.delete("all")
-            h = max(int(event.height if event else c.winfo_height()), 520)
-            cx = sb_w / 2
-            c.create_rectangle(0, 0, sb_w, h, fill=BG_SIDE, outline="")
-            c.create_polygon(0, h * 0.62, sb_w, h * 0.45, sb_w, h, 0, h, fill=BG_SIDE_ALT, outline="")
-            c.create_polygon(0, h * 0.78, sb_w, h * 0.64, sb_w, h, 0, h, fill="#1b3a44", outline="")
-            c.create_line(sb_w - 1, 0, sb_w - 1, h, fill=TEAL, width=2)
+        body = tk.Frame(dlg, bg=BG_WIN, padx=22, pady=18)
+        body.pack(fill="both", expand=True)
 
-            trace_col = "#245460"
-            ty = h * 0.74
-            c.create_line(18, ty, sb_w * 0.32, ty, sb_w * 0.40, ty - 16, sb_w * 0.74, ty - 16, fill=trace_col, width=1.5)
-            c.create_oval(sb_w * 0.74 - 4, ty - 20, sb_w * 0.74 + 4, ty - 12, outline="#00b4b6", width=1.5)
-            c.create_line(18, ty + 24, sb_w * 0.47, ty + 24, sb_w * 0.55, ty + 40, sb_w * 0.87, ty + 40, fill=trace_col, width=1.5)
-            c.create_oval(sb_w * 0.87 - 4, ty + 36, sb_w * 0.87 + 4, ty + 44, outline="#00b4b6", width=1.5)
+        tk.Label(body, text="Administrator Password Required", font=("Segoe UI", 11, "bold"), bg=BG_WIN, fg=WHITE, anchor="w").pack(fill="x")
+        tk.Label(body, text=reason, font=("Segoe UI", 8), bg=BG_WIN, fg=MUTED, anchor="w", wraplength=356, justify="left").pack(fill="x", pady=(4, 12))
 
-            r = 46
-            cy = 98
-            if mode_icon == "ok":
-                c.create_oval(cx - r, cy - r, cx + r, cy + r, fill="#14323c", outline="#00b4b6", width=2)
-                c.create_line(cx - 18, cy + 1, cx - 5, cy + 15, cx + 21, cy - 14, fill="#34d399", width=4.5, capstyle="round", joinstyle="round")
-            elif mode_icon == "error":
-                c.create_oval(cx - r, cy - r, cx + r, cy + r, fill="#14323c", outline="#00b4b6", width=2)
-                c.create_line(cx - 15, cy - 15, cx + 15, cy + 15, fill="#fb7185", width=4.5, capstyle="round")
-                c.create_line(cx + 15, cy - 15, cx - 15, cy + 15, fill="#fb7185", width=4.5, capstyle="round")
-            elif mode_icon == "trash":
-                c.create_oval(cx - r, cy - r, cx + r, cy + r, fill="#14323c", outline="#00b4b6", width=2)
-                c.create_line(cx - 17, cy - 8, cx + 17, cy - 8, fill="#fbbf24", width=3, capstyle="round")
-                c.create_rectangle(cx - 13, cy - 4, cx + 13, cy + 18, outline="#fbbf24", width=2.5)
-                c.create_line(cx - 7, cy - 13, cx + 7, cy - 13, fill="#fbbf24", width=2.5, capstyle="round")
-            elif _sidebar_logo_img is not None:
-                c.create_image(cx, cy, image=_sidebar_logo_img)
-            else:
-                c.create_oval(cx - r, cy - r, cx + r, cy + r, fill="#14323c", outline="#00b4b6", width=2)
-                draw_chip_icon(c, cx, cy, 36, stroke="#00d2d4", fill="#0f2830")
+        pw_var = tk.StringVar()
+        ent = tk.Entry(
+            body,
+            textvariable=pw_var,
+            show="•",
+            bg=BG_LOG,
+            fg=WHITE,
+            insertbackground=TEAL,
+            relief="flat",
+            highlightbackground="#334155",
+            highlightcolor=TEAL,
+            highlightthickness=1,
+            font=("Segoe UI", 10),
+        )
+        ent.pack(fill="x", ipady=5)
+        ent.focus_set()
 
-            c.create_text(cx, cy + 78, text="AirLift", fill="#00d2d4", font=("Segoe UI", 21, "bold"))
-            c.create_text(cx, cy + 106, text="STUDIO", fill="#dcecef", font=("Segoe UI", 10, "bold"))
-            c.create_line(cx - 38, cy + 124, cx + 38, cy + 124, fill="#285966", width=1)
-            c.create_text(cx, cy + 152, text=caption, fill="#9bbec6", font=("Segoe UI", 9), justify="center")
-            c.create_text(cx, h - 24, text=f"v{APP_VERSION}  •  {platform.system()}", fill="#7aa1aa", font=("Consolas", 8))
+        btn_row = tk.Frame(body, bg=BG_WIN)
+        btn_row.pack(fill="x", pady=(16, 0))
 
-        c.bind("<Configure>", _redraw)
-        _redraw()
-        return c
+        def _submit(_e=None):
+            pw_holder["value"] = pw_var.get()
+            pw_var.set("")
+            dlg.destroy()
 
-    def build_inner_header(parent, title, subtitle):
-        # Auto-sized height (no pack_propagate(False)) so title & subtitle never clip on high-DPI displays
-        hdr = tk.Frame(parent, bg=WHITE)
-        hdr.pack(fill="x")
-        left = tk.Frame(hdr, bg=WHITE)
-        left.pack(side="left", fill="x", expand=True, padx=(24, 10), pady=14)
-        tk.Label(left, text=title, font=("Segoe UI", 13, "bold"), bg=WHITE, fg=TEXT, anchor="w").pack(fill="x")
-        tk.Label(left, text=subtitle, font=("Segoe UI", 9), bg=WHITE, fg=MUTED, anchor="w", justify="left").pack(fill="x", pady=(3, 0))
-        icon_c = tk.Canvas(hdr, width=60, height=60, bg=WHITE, highlightthickness=0, bd=0)
-        icon_c.pack(side="right", padx=(6, 20), pady=10)
-        icon_c.create_oval(8, 8, 52, 52, fill=TEAL_SOFT, outline=TEAL_BORDER, width=1.5)
-        draw_chip_icon(icon_c, 30, 30, 19, stroke=TEAL)
-        tk.Frame(parent, bg=TEAL, height=2).pack(fill="x")
+        def _cancel(_e=None):
+            pw_holder["value"] = None
+            pw_var.set("")
+            dlg.destroy()
 
-    # --- Pack footer FIRST with side="bottom" so buttons are ALWAYS visible regardless of DPI/content ---
+        ent.bind("<Return>", _submit)
+        dlg.bind("<Escape>", _cancel)
+        dlg.protocol("WM_DELETE_WINDOW", _cancel)
+
+        mk_footer_btn(btn_row, "Cancel", _cancel).pack(side="right", padx=(8, 0))
+        mk_footer_btn(btn_row, "Continue", _submit, primary=True).pack(side="right")
+
+        dlg.grab_set()
+        root.wait_window(dlg)
+        return pw_holder["value"]
+
+    def run_privileged_command(cmd, reason="Administrator privileges are required to install system packages."):
+        """Runs a privileged command using pkexec (Linux GUI), masked sudo -S stdin fallback, osascript (macOS), or direct root."""
+        os_name = platform.system()
+        if os_name == "Linux":
+            if hasattr(os, "geteuid") and os.geteuid() == 0:
+                res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+                return res.returncode, (res.stderr or res.stdout or "").strip()
+
+            if shutil.which("sudo"):
+                if subprocess.run(["sudo", "-n", "true"], capture_output=True).returncode == 0:
+                    res = subprocess.run(["sudo", "-n"] + cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+                    return res.returncode, (res.stderr or res.stdout or "").strip()
+
+            has_display = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+            if has_display and shutil.which("pkexec"):
+                res = subprocess.run(["pkexec"] + cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+                if res.returncode == 126:
+                    return 126, "Authentication cancelled."
+                if res.returncode != 127:
+                    return res.returncode, (res.stderr or res.stdout or "").strip()
+
+            if shutil.which("sudo"):
+                pwd = prompt_masked_password(reason)
+                if pwd is None:
+                    return 126, "Authentication cancelled."
+                try:
+                    res = subprocess.run(
+                        ["sudo", "-S", "-p", ""] + cmd,
+                        input=pwd + "\n",
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                    )
+                    return res.returncode, (res.stderr or res.stdout or "").strip()
+                finally:
+                    pwd = ""
+            return 127, "No elevation tool (pkexec/sudo) available."
+
+        if os_name == "Darwin":
+            import shlex
+            escaped = " ".join(shlex.quote(str(a)) for a in cmd).replace("\\", "\\\\").replace('"', '\\"')
+            res = subprocess.run(
+                ["osascript", "-e", f'do shell script "{escaped}" with administrator privileges'],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            return res.returncode, (res.stderr or res.stdout or "").strip()
+
+        res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        return res.returncode, (res.stderr or res.stdout or "").strip()
+
+    # Keep references accessible for privileged helper tests and callbacks
+    root._prompt_masked_password = prompt_masked_password
+    root._run_privileged_command = run_privileged_command
+
+    # --- Persistent Top Brand Header ---
+    header = tk.Frame(root, bg=BG_CARD, padx=22, pady=15)
+    header.pack(side="top", fill="x")
+    tk.Frame(root, bg=BORDER, height=1).pack(side="top", fill="x")
+
+    if _header_logo_img is not None:
+        tk.Label(header, image=_header_logo_img, bg=BG_CARD, bd=0).pack(side="left", padx=(0, 14))
+    else:
+        _fallback_c = tk.Canvas(header, width=48, height=48, bg=TEAL_SOFT, highlightthickness=1, highlightbackground=TEAL_BORDER)
+        _fallback_c.pack(side="left", padx=(0, 14))
+        _fallback_c.create_text(24, 24, text="AL", fill=TEAL, font=("Segoe UI", 14, "bold"))
+
+    hdr_text = tk.Frame(header, bg=BG_CARD)
+    hdr_text.pack(side="left", fill="x", expand=True)
+
+    title_row = tk.Frame(hdr_text, bg=BG_CARD)
+    title_row.pack(anchor="w")
+    tk.Label(title_row, text="AirLift", font=("Segoe UI", 17, "bold"), bg=BG_CARD, fg=TEAL).pack(side="left")
+    tk.Label(title_row, text=" Studio", font=("Segoe UI", 17, "bold"), bg=BG_CARD, fg=WHITE).pack(side="left")
+    tk.Label(
+        title_row,
+        text=f"v{APP_VERSION}",
+        font=("Consolas", 8, "bold"),
+        bg=TEAL_SOFT,
+        fg=TEAL,
+        padx=7,
+        pady=2,
+        highlightbackground=TEAL_BORDER,
+        highlightthickness=1,
+    ).pack(side="left", padx=(10, 0), pady=(3, 0))
+
+    hdr_subtitle = tk.StringVar(value="OTA IDE & Fleet Manager for ESP32 / ESP8266")
+    tk.Label(hdr_text, textvariable=hdr_subtitle, font=("Segoe UI", 9), bg=BG_CARD, fg=MUTED, anchor="w").pack(anchor="w", pady=(2, 0))
+
+    # --- Pack footer FIRST with side="bottom" so action buttons are always visible ---
     footer = tk.Frame(root, bg=BG_FOOTER)
     footer.pack(side="bottom", fill="x")
-    footer_sep = tk.Frame(root, bg=BORDER, height=1)
-    footer_sep.pack(side="bottom", fill="x")
+    tk.Frame(root, bg=BORDER, height=1).pack(side="bottom", fill="x")
 
-    footer_inner = tk.Frame(footer, bg=BG_FOOTER)
-    footer_inner.pack(fill="x", padx=18, pady=10)
+    footer_inner = tk.Frame(footer, bg=BG_FOOTER, padx=20, pady=12)
+    footer_inner.pack(fill="x")
 
-    footer_left = tk.Frame(footer_inner, bg=BG_FOOTER)
-    footer_left.pack(side="left")
-    footer_note = tk.Label(
-        footer_left,
-        text=f"{APP_NAME} Setup  •  Python {platform.python_version()}",
-        font=("Segoe UI", 8),
+    footer_left = tk.Label(
+        footer_inner,
+        text=f"Python {platform.python_version()}  •  {platform.system()}",
+        font=("Consolas", 8),
         bg=BG_FOOTER,
         fg=MUTED,
     )
-    footer_note.pack(side="left")
+    footer_left.pack(side="left")
 
     footer_btns = tk.Frame(footer_inner, bg=BG_FOOTER)
     footer_btns.pack(side="right")
 
-    content_host = tk.Frame(root, bg=BG_WIN)
+    content_host = tk.Frame(root, bg=BG_WIN, padx=22, pady=16)
     content_host.pack(side="top", fill="both", expand=True)
 
-    def mk_footer_btn(parent, text, cmd, primary=False, danger=False, width=11):
-        bg = TEAL if primary else (DANGER if danger else WHITE)
-        fg = WHITE if (primary or danger) else TEXT
-        abg = TEAL_DARK if primary else (DANGER_DARK if danger else "#edf3f5")
-        bdr = TEAL_DARK if primary else (DANGER_DARK if danger else "#c2cfd4")
-        btn = tk.Button(
+    def mk_footer_btn(parent, text, cmd, primary=False, danger=False, width=10):
+        bg = TEAL if primary else (DANGER if danger else BG_CARD_ALT)
+        fg = "#0b1417" if primary else (WHITE if danger else TEXT)
+        abg = "#00c8ca" if primary else (DANGER_DARK if danger else "#2a2e39")
+        bdr = TEAL if primary else (DANGER_DARK if danger else BORDER_HI)
+        return tk.Button(
             parent,
             text=text,
             command=cmd,
@@ -1059,18 +1135,17 @@ def run_gui_mode(initial_mode=None):
             fg=fg,
             activebackground=abg,
             activeforeground=fg,
-            disabledforeground="#95a5ad",
+            disabledforeground="#586073",
             relief="flat",
             highlightbackground=bdr,
             highlightthickness=1,
             font=("Segoe UI", 9, "bold" if (primary or danger) else "normal"),
             cursor="hand2",
-            padx=max(14, width + 4),
-            pady=6,
+            padx=max(16, width + 6),
+            pady=7,
+            bd=0,
         )
-        return btn
 
-    # Widgets refreshed dynamically per page
     refs = {}
 
     def clear_host():
@@ -1086,8 +1161,7 @@ def run_gui_mode(initial_mode=None):
         inner = tk.Frame(card, bg=BG_CARD, padx=14, pady=11, cursor="hand2")
         inner.pack(fill="x")
 
-        # Left color bar
-        bar = tk.Frame(inner, bg=accent, width=4)
+        bar = tk.Frame(inner, bg=accent, width=3)
         bar.pack(side="left", fill="y", padx=(0, 12))
 
         txt = tk.Frame(inner, bg=BG_CARD, cursor="hand2")
@@ -1095,7 +1169,7 @@ def run_gui_mode(initial_mode=None):
 
         top = tk.Frame(txt, bg=BG_CARD, cursor="hand2")
         top.pack(fill="x")
-        lbl_title = tk.Label(top, text=title, font=("Segoe UI", 10, "bold"), bg=BG_CARD, fg=TEXT, cursor="hand2")
+        lbl_title = tk.Label(top, text=title, font=("Segoe UI", 10, "bold"), bg=BG_CARD, fg=WHITE, cursor="hand2")
         lbl_title.pack(side="left")
         badge = None
         if recommended:
@@ -1113,7 +1187,7 @@ def run_gui_mode(initial_mode=None):
         lbl_desc = tk.Label(txt, text=desc, font=("Segoe UI", 8), bg=BG_CARD, fg=MUTED, anchor="w", cursor="hand2")
         lbl_desc.pack(fill="x", pady=(2, 0))
 
-        arrow = tk.Label(inner, text="›", font=("Segoe UI", 16, "bold"), bg=BG_CARD, fg=accent, cursor="hand2")
+        arrow = tk.Label(inner, text="›", font=("Segoe UI", 15, "bold"), bg=BG_CARD, fg=accent, cursor="hand2")
         arrow.pack(side="right", padx=(8, 2))
 
         all_bg = (inner, txt, top, lbl_title, lbl_desc, arrow)
@@ -1138,81 +1212,59 @@ def run_gui_mode(initial_mode=None):
             w.bind("<Button-1>", on_click)
 
     # -----------------------------------------------------------------------
-    # PAGE 1: Welcome / Action Picker (Install / Update / Delete)
+    # PAGE 1: Welcome / Action Picker
     # -----------------------------------------------------------------------
     def show_welcome_page():
         state["page"] = "welcome"
         clear_host()
-        build_brand_sidebar(content_host, mode_icon="chip")
-
-        right = tk.Frame(content_host, bg=BG_WIN, padx=26, pady=22)
-        right.pack(side="left", fill="both", expand=True)
+        hdr_subtitle.set("OTA IDE & Fleet Manager for ESP32 / ESP8266")
 
         exe_info = get_exe_info()
         installed = exe_info is not None
 
-        tk.Label(
-            right,
-            text=f"Welcome to {APP_NAME} Setup",
-            font=("Segoe UI", 15, "bold"),
-            bg=BG_WIN,
-            fg=TEXT,
-            anchor="w",
-        ).pack(fill="x")
-
         status_bg = GREEN_SOFT if installed else TEAL_SOFT
-        status_fg = GREEN if installed else TEAL_DARK
+        status_fg = GREEN if installed else TEAL
         status_txt = (
             f"Installed  •  {exe_info['size_mb']:.1f} MB  •  Built {exe_info['modified']}"
             if installed
-            else "Not installed yet  •  Ready for first-time setup"
+            else "Ready for first-time setup"
         )
-        pill = tk.Label(
-            right,
+        tk.Label(
+            content_host,
             text=f"  {status_txt}  ",
             font=("Segoe UI", 8, "bold"),
             bg=status_bg,
             fg=status_fg,
-            pady=3,
-            anchor="w",
-        )
-        pill.pack(anchor="w", pady=(6, 12))
-
-        tk.Label(
-            right,
-            text="Choose what you want to do with AirLift Studio:",
-            font=("Segoe UI", 9),
-            bg=BG_WIN,
-            fg=MUTED,
-            anchor="w",
-        ).pack(fill="x", pady=(0, 8))
+            pady=4,
+            highlightbackground=BORDER,
+            highlightthickness=1,
+        ).pack(anchor="w", pady=(0, 12))
 
         make_mode_row(
-            right,
+            content_host,
             "Install AirLift Studio",
-            "Create Python environment, install packages, build app & add shortcuts.",
+            "Set up Python environment, install packages, build app & add shortcuts.",
             "install",
             accent=TEAL, soft=TEAL_SOFT, border_hi=TEAL,
             recommended=not installed,
         )
         make_mode_row(
-            right,
+            content_host,
             "Update AirLift Studio",
-            "Rebuild desktop app & refresh dependencies — keeps your data & settings.",
+            "Rebuild desktop app & refresh dependencies — keeps your fleets & settings.",
             "update",
-            accent=TEAL_DARK, soft=TEAL_SOFT, border_hi=TEAL,
+            accent=TEAL, soft=TEAL_SOFT, border_hi=TEAL,
             recommended=installed,
         )
         make_mode_row(
-            right,
-            "Delete / Uninstall AirLift Studio",
-            "Remove app executable, shortcuts, venv, and optionally all local data.",
+            content_host,
+            "Uninstall AirLift Studio",
+            "Remove app, shortcuts, venv, and optionally delete saved local data.",
             "uninstall",
             accent=DANGER, soft=DANGER_SOFT, border_hi=DANGER_BDR,
         )
 
-        # Quick utility links
-        util_row = tk.Frame(right, bg=BG_WIN)
+        util_row = tk.Frame(content_host, bg=BG_WIN)
         util_row.pack(fill="x", pady=(14, 0))
 
         if installed or os.path.exists(get_venv_python()):
@@ -1230,30 +1282,27 @@ def run_gui_mode(initial_mode=None):
         if os.path.exists(os.path.join(DOCS_DIR, "index.html")):
             lnk_docs = tk.Label(
                 util_row,
-                text="Open Setup Guide",
+                text="Setup Guide",
                 font=("Segoe UI", 9, "underline"),
                 bg=BG_WIN,
-                fg=TEAL_DARK,
+                fg=TEAL,
                 cursor="hand2",
             )
             lnk_docs.pack(side="right")
             lnk_docs.bind("<Button-1>", lambda _e: open_docs_page("index.html"))
 
-        # Subtle environment line
         free_gb = get_free_disk_gb()
-        disk_note = f"{free_gb:.1f} GB free" if free_gb is not None else "Disk check N/A"
+        disk_note = f"{free_gb:.1f} GB free" if free_gb is not None else "Disk N/A"
         tk.Label(
-            right,
-            text=f"Folder: {BASE_DIR}   •   {disk_note}",
+            content_host,
+            text=f"{BASE_DIR}  •  {disk_note}",
             font=("Consolas", 7),
             bg=BG_WIN,
             fg=MUTED,
             anchor="w",
         ).pack(side="bottom", fill="x")
 
-        # Footer
-        btn_cancel = mk_footer_btn(footer_btns, "Cancel", on_close)
-        btn_cancel.pack(side="right", padx=(6, 0))
+        mk_footer_btn(footer_btns, "Close", on_close).pack(side="right")
 
     # -----------------------------------------------------------------------
     # PAGE 2: Mode-Specific Options
@@ -1264,57 +1313,164 @@ def run_gui_mode(initial_mode=None):
         clear_host()
 
         if mode == "install":
-            build_inner_header(
-                content_host,
-                f"Install {APP_NAME}",
-                "Configure shortcuts and installation preferences before setup begins.",
-            )
+            hdr_subtitle.set("Configure shortcuts and install options.")
         elif mode == "update":
-            build_inner_header(
-                content_host,
-                f"Update {APP_NAME}",
-                "Rebuild the desktop app while keeping all your fleets, devices, and settings.",
-            )
+            hdr_subtitle.set("Update app while keeping your fleets, devices, and settings.")
         else:
-            build_inner_header(
-                content_host,
-                f"Delete / Uninstall {APP_NAME}",
-                "Choose which components to remove from this computer.",
-            )
+            hdr_subtitle.set("Choose which components to remove from this computer.")
 
-        body = tk.Frame(content_host, bg=BG_WIN, padx=26, pady=18)
-        body.pack(fill="both", expand=True)
-
-        def mk_check(parent, text, var, sub=None, enabled=True, fg=TEXT):
-            row = tk.Frame(parent, bg=BG_CARD)
-            row.pack(fill="x", pady=4)
-            chk = tk.Checkbutton(
-                row,
-                text=text,
-                variable=var,
-                bg=BG_CARD,
-                fg=fg if enabled else "#8ea0a8",
-                selectcolor=WHITE,
-                activebackground=BG_CARD,
-                activeforeground=TEXT,
-                font=("Segoe UI", 9, "bold" if sub else "normal"),
-                anchor="w",
-                state="normal" if enabled else "disabled",
+        def mk_soft_checkbox(parent, text, var, sub=None, enabled=True, fg="#e2e8f0", row_bg=BG_CARD, with_card_border=True):
+            """Eye-friendly dark checkbox row with zero harsh pure-white outlines or focus rings."""
+            container = tk.Frame(
+                parent,
+                bg=row_bg,
+                highlightbackground="#2b3342" if with_card_border else row_bg,
+                highlightthickness=1 if with_card_border else 0,
+                padx=10 if with_card_border else 0,
+                pady=6 if with_card_border else 2,
                 cursor="hand2" if enabled else "arrow",
             )
-            chk.pack(fill="x")
+            container.pack(fill="x", pady=3)
+
+            box_canvas = tk.Canvas(
+                container,
+                width=18,
+                height=18,
+                bg=row_bg,
+                highlightthickness=0,
+                bd=0,
+                takefocus=1 if enabled else 0,
+                cursor="hand2" if enabled else "arrow",
+            )
+            box_canvas.pack(side="left", anchor="n", pady=(1, 0))
+
+            text_col = tk.Frame(container, bg=row_bg, cursor="hand2" if enabled else "arrow")
+            text_col.pack(side="left", fill="x", expand=True, padx=(9, 0))
+
+            lbl_main = tk.Label(
+                text_col,
+                text=text,
+                bg=row_bg,
+                fg=fg if enabled else "#64748b",
+                font=("Segoe UI", 9, "bold" if sub else "normal"),
+                anchor="w",
+                justify="left",
+                cursor="hand2" if enabled else "arrow",
+            )
+            lbl_main.pack(fill="x")
+
+            lbl_sub = None
             if sub:
-                tk.Label(row, text=sub, font=("Segoe UI", 8), bg=BG_CARD, fg=MUTED, anchor="w").pack(fill="x", padx=(24, 4))
-            return chk
+                lbl_sub = tk.Label(
+                    text_col,
+                    text=sub,
+                    bg=row_bg,
+                    fg="#94a3b8",
+                    font=("Segoe UI", 8),
+                    anchor="w",
+                    wraplength=455,
+                    justify="left",
+                    cursor="hand2" if enabled else "arrow",
+                )
+                lbl_sub.pack(fill="x", pady=(1, 0))
 
-        # Path Box
+            cb_state = {"cmd": None, "focused": False, "hover": False}
+
+            def _draw_box(*_args):
+                if not box_canvas.winfo_exists():
+                    return
+                box_canvas.delete("all")
+                checked = bool(var.get())
+                if not enabled:
+                    fill_c = "#151922"
+                    bdr_c = "#28303e"
+                    tick_c = "#475569"
+                elif checked:
+                    fill_c = "#0d9488"
+                    bdr_c = "#2dd4bf" if cb_state["focused"] else "#14b8a6"
+                    tick_c = "#0b1417"
+                else:
+                    fill_c = "#111827"
+                    bdr_c = "#2dd4bf" if cb_state["focused"] else ("#475569" if cb_state["hover"] else "#334155")
+                    tick_c = ""
+                if cb_state["focused"] and enabled:
+                    box_canvas.create_rectangle(1, 1, 17, 17, outline="#1f6f6a", width=1)
+                box_canvas.create_rectangle(2, 2, 16, 16, fill=fill_c, outline=bdr_c, width=1)
+                if checked and tick_c:
+                    box_canvas.create_line(5, 9, 8, 12, 13, 6, fill=tick_c, width=2, capstyle="round", joinstyle="round")
+
+            def _set_bg(bg_val):
+                for w in (container, box_canvas, text_col, lbl_main, *([lbl_sub] if lbl_sub else [])):
+                    if w.winfo_exists():
+                        w.config(bg=bg_val)
+
+            def _toggle(_e=None):
+                if not enabled:
+                    return
+                var.set(not var.get())
+                _draw_box()
+                if cb_state["cmd"]:
+                    cb_state["cmd"]()
+
+            def _on_enter(_e=None):
+                if not enabled:
+                    return
+                cb_state["hover"] = True
+                if with_card_border:
+                    _set_bg("#1f242f")
+                    container.config(highlightbackground="#334155")
+                _draw_box()
+
+            def _on_leave(_e=None):
+                cb_state["hover"] = False
+                if with_card_border:
+                    _set_bg(row_bg)
+                    container.config(highlightbackground="#2b3342")
+                _draw_box()
+
+            def _on_focus_in(_e=None):
+                cb_state["focused"] = True
+                _draw_box()
+
+            def _on_focus_out(_e=None):
+                cb_state["focused"] = False
+                _draw_box()
+
+            class _SoftCheckHandle:
+                def config(self, command=None, **_kw):
+                    if command is not None:
+                        cb_state["cmd"] = command
+
+            prev_tid = getattr(var, "_soft_cb_tid", None)
+            if prev_tid:
+                try:
+                    var.trace_remove("write", prev_tid)
+                except Exception:
+                    pass
+            setattr(var, "_soft_cb_tid", var.trace_add("write", _draw_box))
+
+            for w in (container, box_canvas, text_col, lbl_main, *([lbl_sub] if lbl_sub else [])):
+                w.bind("<Button-1>", _toggle)
+                w.bind("<Enter>", _on_enter)
+                w.bind("<Leave>", _on_leave)
+            box_canvas.bind("<FocusIn>", _on_focus_in)
+            box_canvas.bind("<FocusOut>", _on_focus_out)
+            box_canvas.bind("<space>", _toggle)
+            box_canvas.bind("<Return>", _toggle)
+
+            _draw_box()
+            return _SoftCheckHandle()
+
+        def mk_check(parent, text, var, sub=None, enabled=True, fg="#e2e8f0"):
+            return mk_soft_checkbox(parent, text, var, sub=sub, enabled=enabled, fg=fg, row_bg=BG_CARD, with_card_border=True)
+
         if mode in ("install", "update"):
-            path_box = tk.Frame(body, bg=BG_CARD, highlightbackground=BORDER, highlightthickness=1, padx=12, pady=8)
-            path_box.pack(fill="x", pady=(0, 12))
+            path_box = tk.Frame(content_host, bg=BG_CARD, highlightbackground=BORDER, highlightthickness=1, padx=12, pady=8)
+            path_box.pack(fill="x", pady=(0, 10))
             tk.Label(path_box, text="APPLICATION FOLDER", font=("Segoe UI", 7, "bold"), bg=BG_CARD, fg=MUTED).pack(anchor="w")
-            tk.Label(path_box, text=BASE_DIR, font=("Consolas", 9), bg=BG_CARD, fg=TEXT, anchor="w").pack(fill="x", pady=(2, 0))
+            tk.Label(path_box, text=BASE_DIR, font=("Consolas", 8), bg=BG_CARD, fg=TEXT, anchor="w").pack(fill="x", pady=(2, 0))
 
-        opt_card = tk.Frame(body, bg=BG_CARD, highlightbackground=BORDER, highlightthickness=1, padx=14, pady=12)
+        opt_card = tk.Frame(content_host, bg=BG_CARD, highlightbackground=BORDER, highlightthickness=1, padx=12, pady=10)
         opt_card.pack(fill="x")
 
         if mode == "install":
@@ -1325,15 +1481,14 @@ def run_gui_mode(initial_mode=None):
 
             free_gb = get_free_disk_gb()
             py_ok = check_python_version(silent=True)
-            info = tk.Frame(body, bg=TEAL_SOFT, highlightbackground=TEAL_BORDER, highlightthickness=1, padx=12, pady=9)
-            info.pack(fill="x", pady=(12, 0))
+            info = tk.Frame(content_host, bg=TEAL_SOFT, highlightbackground=TEAL_BORDER, highlightthickness=1, padx=12, pady=8)
+            info.pack(fill="x", pady=(10, 0))
             tk.Label(
                 info,
                 text=(
-                    f"Environment Check:  Python {platform.python_version()} "
-                    f"({'OK' if py_ok else 'Requires 3.10+'})   •   "
-                    f"Venv: {'Existing' if os.path.exists(get_venv_python()) else 'Will be created'}   •   "
-                    f"Free space: {f'{free_gb:.1f} GB' if free_gb is not None else 'N/A'}"
+                    f"Python {platform.python_version()} ({'OK' if py_ok else 'Needs 3.10+'})  •  "
+                    f"Venv: {'Found' if os.path.exists(get_venv_python()) else 'New'}  •  "
+                    f"Free: {f'{free_gb:.1f} GB' if free_gb is not None else 'N/A'}"
                 ),
                 font=("Segoe UI", 8, "bold" if not py_ok else "normal"),
                 bg=TEAL_SOFT,
@@ -1341,7 +1496,7 @@ def run_gui_mode(initial_mode=None):
                 anchor="w",
             ).pack(fill="x")
 
-            btn_go = mk_footer_btn(footer_btns, "Install", start_operation, primary=True, width=12)
+            btn_go = mk_footer_btn(footer_btns, "Install", start_operation, primary=True)
             if not py_ok:
                 btn_go.config(state="disabled")
 
@@ -1349,93 +1504,70 @@ def run_gui_mode(initial_mode=None):
             git_ok = is_git_repo()
             if not git_ok:
                 var_git_pull.set(False)
-            mk_check(
-                opt_card,
-                "Pull latest source updates (git pull)",
-                var_git_pull,
-                sub="Enabled automatically when this folder is a git repository." if git_ok else "Not a git repository — will rebuild from local files.",
-                enabled=git_ok,
-            )
+            mk_check(opt_card, "Pull latest source updates (git pull)", var_git_pull, enabled=git_ok)
             mk_check(opt_card, "Upgrade required Python packages", var_upgrade_pkgs)
-            mk_check(
-                opt_card,
-                "Clean rebuild (slower, clears PyInstaller cache first)",
-                var_clean_rebuild,
-            )
-            mk_check(opt_card, "Refresh Desktop & Start Menu shortcuts", var_refresh_sc)
+            mk_check(opt_card, "Clean rebuild (clears PyInstaller cache)", var_clean_rebuild)
+            mk_check(opt_card, "Refresh Desktop & app menu shortcuts", var_refresh_sc)
             mk_check(opt_card, f"Launch {APP_NAME} after update", var_autolaunch)
 
-            keep_note = tk.Frame(body, bg=GREEN_SOFT, highlightbackground="#a9dec9", highlightthickness=1, padx=12, pady=8)
+            keep_note = tk.Frame(content_host, bg=GREEN_SOFT, highlightbackground="#1f5c45", highlightthickness=1, padx=12, pady=8)
             keep_note.pack(fill="x", pady=(10, 0))
             tk.Label(
                 keep_note,
-                text="Safe Update: Your fleets, devices, login, airlift_db.json, airlift_prefs.json, .env, and caches are preserved.",
+                text="Safe Update: Fleets, devices, login, settings, and caches are preserved.",
                 font=("Segoe UI", 8),
                 bg=GREEN_SOFT,
                 fg=GREEN,
                 anchor="w",
             ).pack(fill="x")
 
-            btn_go = mk_footer_btn(footer_btns, "Update", start_operation, primary=True, width=12)
+            btn_go = mk_footer_btn(footer_btns, "Update", start_operation, primary=True)
 
         else:
-            # Uninstall options
             locked_var = tk.BooleanVar(value=True)
-            mk_check(
-                opt_card,
-                "Remove compiled app, build artifacts & shortcuts (dist, build)",
-                locked_var,
-                enabled=False,
-            )
+            mk_check(opt_card, "Remove compiled app, build artifacts & shortcuts", locked_var, enabled=False)
             mk_check(opt_card, "Remove Python virtual environment (venv)", var_rm_venv)
             chk_wipe = mk_check(
                 opt_card,
-                "Also delete all user data, databases, settings & caches",
+                "Delete all user data, databases, settings & caches",
                 var_wipe_data,
-                sub="Deletes airlift_db.json, airlift_prefs.json, .env, cloud_vault, webview_data, core_cache, build_cache.",
+                sub="Removes airlift_db.json, airlift_prefs.json, .env, cloud_vault, and caches.",
                 fg=DANGER,
             )
 
-            warn_box = tk.Frame(body, bg=DANGER_SOFT, highlightbackground=DANGER_BDR, highlightthickness=1, padx=12, pady=10)
-            warn_box.pack(fill="x", pady=(12, 0))
-            warn_lbl = tk.Label(
+            warn_box = tk.Frame(content_host, bg=DANGER_SOFT, highlightbackground=DANGER_BDR, highlightthickness=1, padx=12, pady=8)
+            warn_box.pack(fill="x", pady=(10, 0))
+            tk.Label(
                 warn_box,
-                text="Source files (app.py, backend/, frontend/, AirLift-Installer.py) are never deleted.",
+                text="Source files (app.py, backend/, frontend/) are never deleted.",
                 font=("Segoe UI", 8),
                 bg=DANGER_SOFT,
                 fg=DANGER,
                 anchor="w",
-            )
-            warn_lbl.pack(fill="x")
+            ).pack(fill="x")
 
             confirm_frame = tk.Frame(warn_box, bg=DANGER_SOFT)
-            tk.Label(
-                confirm_frame,
-                text="Type DELETE to confirm permanent data removal:",
-                font=("Segoe UI", 8, "bold"),
-                bg=DANGER_SOFT,
-                fg=DANGER,
-            ).pack(side="left", padx=(0, 8))
-            ent_confirm = tk.Entry(
+            tk.Label(confirm_frame, text="Type DELETE to confirm:", font=("Segoe UI", 8, "bold"), bg=DANGER_SOFT, fg=DANGER).pack(side="left", padx=(0, 8))
+            tk.Entry(
                 confirm_frame,
                 textvariable=var_delete_confirm,
                 font=("Consolas", 9, "bold"),
-                width=14,
-                bg=WHITE,
+                width=12,
+                bg=BG_LOG,
                 fg=DANGER,
+                insertbackground=DANGER,
                 relief="flat",
                 highlightbackground=DANGER_BDR,
                 highlightthickness=1,
-            )
-            ent_confirm.pack(side="left")
+            ).pack(side="left")
 
-            btn_go = mk_footer_btn(footer_btns, "Uninstall", start_operation, danger=True, width=12)
+            btn_go = mk_footer_btn(footer_btns, "Uninstall", start_operation, danger=True)
 
             def sync_uninstall_guard(*_args):
                 if not confirm_frame.winfo_exists() or not btn_go.winfo_exists():
                     return
                 if var_wipe_data.get():
-                    confirm_frame.pack(fill="x", pady=(8, 0))
+                    confirm_frame.pack(fill="x", pady=(6, 0))
                     ok = var_delete_confirm.get().strip() == "DELETE"
                     btn_go.config(state="normal" if ok else "disabled")
                 else:
@@ -1454,103 +1586,85 @@ def run_gui_mode(initial_mode=None):
             var_delete_confirm.set("")
             sync_uninstall_guard()
 
-        # Footer buttons (right-to-left classic order: Back, Action, Cancel)
-        btn_cancel = mk_footer_btn(footer_btns, "Cancel", on_close)
-        btn_cancel.pack(side="right", padx=(6, 0))
-        btn_go.pack(side="right", padx=(6, 0))
-        btn_back = mk_footer_btn(footer_btns, "< Back", show_welcome_page)
-        btn_back.pack(side="right", padx=(0, 0))
+        mk_footer_btn(footer_btns, "Close", on_close).pack(side="right", padx=(8, 0))
+        btn_go.pack(side="right", padx=(8, 0))
+        mk_footer_btn(footer_btns, "Back", show_welcome_page).pack(side="right")
 
     # -----------------------------------------------------------------------
-    # PAGE 3: Progress + Collapsible Activity Details
+    # PAGE 3: Compact Progress + Always-Visible Auto-Scrolling Log
     # -----------------------------------------------------------------------
     def show_progress_page():
         state["page"] = "progress"
-        state["show_details"] = False
         mode = state["mode"]
         clear_host()
 
-        titles = {
-            "install": (f"Installing {APP_NAME}", "Please wait while AirLift Studio is set up on your computer."),
-            "update": (f"Updating {APP_NAME}", "Please wait while AirLift Studio is updated. Your data is safe."),
-            "uninstall": (f"Uninstalling {APP_NAME}", "Please wait while selected components are removed."),
+        subtitles = {
+            "install": "Installing AirLift Studio — this may take a minute.",
+            "update": "Updating AirLift Studio — your data is preserved.",
+            "uninstall": "Removing selected AirLift Studio components.",
         }
-        build_inner_header(content_host, *titles[mode])
+        hdr_subtitle.set(subtitles[mode])
 
-        body = tk.Frame(content_host, bg=BG_WIN, padx=26, pady=18)
-        body.pack(fill="both", expand=True)
-
-        row_top = tk.Frame(body, bg=BG_WIN)
-        row_top.pack(fill="x", pady=(4, 6))
-        tk.Label(row_top, textvariable=var_status, font=("Segoe UI", 9, "bold"), bg=BG_WIN, fg=TEXT).pack(side="left")
-        tk.Label(row_top, textvariable=var_pct, font=("Consolas", 9, "bold"), bg=BG_WIN, fg=DANGER if mode == "uninstall" else TEAL_DARK).pack(side="right")
+        row_top = tk.Frame(content_host, bg=BG_WIN)
+        row_top.pack(fill="x", pady=(2, 6))
+        tk.Label(row_top, textvariable=var_status, font=("Segoe UI", 9, "bold"), bg=BG_WIN, fg=WHITE).pack(side="left")
+        tk.Label(
+            row_top,
+            textvariable=var_pct,
+            font=("Consolas", 9, "bold"),
+            bg=BG_WIN,
+            fg=DANGER if mode == "uninstall" else TEAL,
+        ).pack(side="right")
 
         pb_style = "AirLiftDanger.Horizontal.TProgressbar" if mode == "uninstall" else "AirLift.Horizontal.TProgressbar"
-        pb = ttk.Progressbar(body, style=pb_style, mode="determinate", maximum=100, value=4)
-        pb.pack(fill="x")
+        pb = ttk.Progressbar(content_host, style=pb_style, mode="determinate", maximum=100, value=4)
+        pb.pack(fill="x", pady=(0, 12))
         refs["pb"] = pb
 
-        # Toggle button for activity log (classic genuine installer pattern!)
-        det_row = tk.Frame(body, bg=BG_WIN)
-        det_row.pack(fill="x", pady=(12, 6))
-
-        log_holder = tk.Frame(body, bg=BG_WIN)
-        log_hdr = tk.Frame(log_holder, bg="#14262e")
+        log_hdr = tk.Frame(content_host, bg=BG_CARD, highlightbackground=BORDER, highlightthickness=1)
         log_hdr.pack(fill="x")
-        tk.Label(log_hdr, text="SETUP DETAILS", font=("Consolas", 7, "bold"), bg="#14262e", fg="#8eb2ba", padx=8, pady=3).pack(side="left")
+        tk.Label(log_hdr, text="ACTIVITY LOG", font=("Consolas", 7, "bold"), bg=BG_CARD, fg=MUTED, padx=10, pady=4).pack(side="left")
+        tk.Button(
+            log_hdr,
+            text="Copy",
+            command=lambda: (root.clipboard_clear(), root.clipboard_append("\n".join(state["log_lines"])), var_status.set("Log copied to clipboard.")),
+            bg=BG_CARD,
+            fg=TEAL,
+            activebackground=BG_CARD_ALT,
+            activeforeground=TEAL,
+            relief="flat",
+            font=("Segoe UI", 8),
+            cursor="hand2",
+            padx=10,
+        ).pack(side="right")
 
         log_widget = scrolledtext.ScrolledText(
-            log_holder,
-            bg="#0f1d23",
-            fg="#dcecef",
+            content_host,
+            bg=BG_LOG,
+            fg=TEXT,
             font=("Consolas", 8),
             relief="flat",
             highlightbackground=BORDER,
             highlightthickness=1,
             wrap="word",
-            height=12,
+            height=11,
             state="disabled",
+            padx=8,
+            pady=6,
         )
         log_widget.pack(fill="both", expand=True)
-        log_widget.tag_config("ok", foreground="#34d399")
+        log_widget.tag_config("ok", foreground=GREEN)
         log_widget.tag_config("err", foreground="#fb7185")
         log_widget.tag_config("warn", foreground="#fbbf24")
-        log_widget.tag_config("info", foreground="#22d3ee")
+        log_widget.tag_config("info", foreground="#38bdf8")
         refs["log"] = log_widget
 
-        def copy_log():
-            root.clipboard_clear()
-            root.clipboard_append("\n".join(state["log_lines"]))
-            var_status.set("Copied setup log to clipboard.")
-
-        tk.Button(log_hdr, text="Copy", command=copy_log, bg="#14262e", fg="#22d3ee", relief="flat", font=("Segoe UI", 8), cursor="hand2", padx=8).pack(side="right")
-
-        # Populate any already-received lines
         for line in state["log_lines"]:
             _insert_log_line(log_widget, line)
 
-        btn_det = mk_footer_btn(det_row, "Show details ▾", lambda: toggle_details(), width=14)
-        btn_det.pack(side="left")
-
-        def toggle_details():
-            state["show_details"] = not state["show_details"]
-            if state["show_details"]:
-                btn_det.config(text="Hide details ▴")
-                log_holder.pack(fill="both", expand=True)
-            else:
-                btn_det.config(text="Show details ▾")
-                log_holder.pack_forget()
-
-        refs["toggle_details"] = toggle_details
-        refs["show_details_btn"] = btn_det
-
-        # Footer (disabled Cancel/Next while running)
-        btn_cancel = mk_footer_btn(footer_btns, "Cancel", on_close)
+        btn_cancel = mk_footer_btn(footer_btns, "Close", on_close)
         btn_cancel.config(state="disabled")
-        btn_cancel.pack(side="right", padx=(6, 0))
-        btn_next = mk_footer_btn(footer_btns, "Next >", lambda: None, primary=True)
-        btn_next.config(state="disabled")
-        btn_next.pack(side="right", padx=(6, 0))
+        btn_cancel.pack(side="right")
 
     # -----------------------------------------------------------------------
     # PAGE 4: Finish / Summary
@@ -1561,78 +1675,77 @@ def run_gui_mode(initial_mode=None):
         clear_host()
 
         if level == "ok":
-            icon_kind = "trash" if mode == "uninstall" else "ok"
             titles = {
                 "install": f"{APP_NAME} Installed",
                 "update": f"{APP_NAME} Updated",
                 "uninstall": f"{APP_NAME} Removed",
             }
             heading = titles[mode]
-            heading_fg = TEXT
+            heading_fg = GREEN
+            hdr_subtitle.set("Operation completed successfully.")
             notes = payload.get("notes", []) if isinstance(payload, dict) else []
             already_launched = bool(payload.get("launched")) if isinstance(payload, dict) else False
         else:
-            icon_kind = "error"
-            heading = "Operation Failed"
+            heading = "Setup Failed"
             heading_fg = DANGER
+            hdr_subtitle.set("Review the error below or retry.")
             notes = [str(payload)]
             already_launched = True
 
-        build_brand_sidebar(
-            content_host,
-            mode_icon=icon_kind,
-            caption="Setup Complete" if level == "ok" else "Setup Interrupted",
-        )
-
-        right = tk.Frame(content_host, bg=BG_WIN, padx=26, pady=24)
-        right.pack(side="left", fill="both", expand=True)
-
-        tk.Label(right, text=heading, font=("Segoe UI", 16, "bold"), bg=BG_WIN, fg=heading_fg, anchor="w").pack(fill="x")
-        sub = (
-            "Setup has finished successfully. You can close this wizard now."
-            if level == "ok"
-            else "Something went wrong. Review the details below or open the log."
-        )
-        tk.Label(right, text=sub, font=("Segoe UI", 9), bg=BG_WIN, fg=MUTED, anchor="w", wraplength=440, justify="left").pack(fill="x", pady=(6, 14))
+        tk.Label(content_host, text=heading, font=("Segoe UI", 15, "bold"), bg=BG_WIN, fg=heading_fg, anchor="w").pack(fill="x", pady=(4, 10))
 
         box_bg = BG_CARD if level == "ok" else DANGER_SOFT
         box_bdr = BORDER if level == "ok" else DANGER_BDR
-        summary = tk.Frame(right, bg=box_bg, highlightbackground=box_bdr, highlightthickness=1, padx=14, pady=12)
+        summary = tk.Frame(content_host, bg=box_bg, highlightbackground=box_bdr, highlightthickness=1, padx=14, pady=12)
         summary.pack(fill="x")
         for note in notes:
-            bullet = "•  " if level == "ok" else "✕  "
+            bullet = "✓  " if level == "ok" else "✕  "
             tk.Label(
                 summary,
                 text=f"{bullet}{note}",
                 font=("Segoe UI", 9),
                 bg=box_bg,
-                fg=TEXT if level == "ok" else DANGER,
+                fg=TEXT if level == "ok" else "#fda4af",
                 anchor="w",
-                wraplength=410,
+                wraplength=490,
                 justify="left",
             ).pack(fill="x", pady=2)
 
         offer_launch = (level == "ok" and mode in ("install", "update") and not already_launched)
         if offer_launch:
             var_finish_launch.set(True)
-            tk.Checkbutton(
-                right,
-                text=f"Launch {APP_NAME} now",
-                variable=var_finish_launch,
-                bg=BG_WIN,
-                fg=TEXT,
-                selectcolor=WHITE,
-                activebackground=BG_WIN,
-                font=("Segoe UI", 9, "bold"),
-            ).pack(anchor="w", pady=(16, 0))
+            launch_row = tk.Frame(content_host, bg=BG_WIN, cursor="hand2")
+            launch_row.pack(anchor="w", pady=(14, 0))
+            launch_cb = tk.Canvas(launch_row, width=18, height=18, bg=BG_WIN, highlightthickness=0, bd=0, takefocus=1, cursor="hand2")
+            launch_cb.pack(side="left", padx=(0, 8))
+            launch_lbl = tk.Label(launch_row, text=f"Launch {APP_NAME} now", bg=BG_WIN, fg="#e2e8f0", font=("Segoe UI", 9, "bold"), cursor="hand2")
+            launch_lbl.pack(side="left")
 
-        # Subtle link to view full log
+            def _draw_launch_cb(*_a):
+                if not launch_cb.winfo_exists():
+                    return
+                launch_cb.delete("all")
+                if var_finish_launch.get():
+                    launch_cb.create_rectangle(2, 2, 16, 16, fill="#0d9488", outline="#14b8a6", width=1)
+                    launch_cb.create_line(5, 9, 8, 12, 13, 6, fill="#0b1417", width=2, capstyle="round", joinstyle="round")
+                else:
+                    launch_cb.create_rectangle(2, 2, 16, 16, fill="#111827", outline="#334155", width=1)
+
+            def _toggle_launch(_e=None):
+                var_finish_launch.set(not var_finish_launch.get())
+                _draw_launch_cb()
+
+            for _w in (launch_row, launch_cb, launch_lbl):
+                _w.bind("<Button-1>", _toggle_launch)
+            launch_cb.bind("<space>", _toggle_launch)
+            _draw_launch_cb()
+
         lnk_log = tk.Label(
-            right,
+            content_host,
             text="Copy full setup log to clipboard",
             font=("Segoe UI", 8, "underline"),
             bg=BG_WIN,
-            fg=TEAL_DARK,
+            fg=TEAL,
             cursor="hand2",
         )
         lnk_log.pack(side="bottom", anchor="w")
@@ -1646,11 +1759,16 @@ def run_gui_mode(initial_mode=None):
                 launch_wifey_app(log_fn=print)
             root.destroy()
 
-        btn_finish = mk_footer_btn(footer_btns, "Finish", on_finish, primary=True, width=12)
-        btn_finish.pack(side="right", padx=(6, 0))
-        if level != "ok":
-            btn_retry = mk_footer_btn(footer_btns, "< Back", show_welcome_page, width=11)
-            btn_retry.pack(side="right", padx=(6, 0))
+        if level == "ok":
+            if offer_launch:
+                mk_footer_btn(footer_btns, "Close", root.destroy).pack(side="right", padx=(8, 0))
+                mk_footer_btn(footer_btns, "Launch AirLift Studio", on_finish, primary=True).pack(side="right")
+            else:
+                mk_footer_btn(footer_btns, "Close", on_finish, primary=True).pack(side="right")
+        else:
+            mk_footer_btn(footer_btns, "Close", root.destroy).pack(side="right", padx=(8, 0))
+            mk_footer_btn(footer_btns, "Retry", start_operation, primary=True).pack(side="right", padx=(8, 0))
+            mk_footer_btn(footer_btns, "Back", show_welcome_page).pack(side="right")
 
     # -----------------------------------------------------------------------
     # Worker Execution & Log Polling

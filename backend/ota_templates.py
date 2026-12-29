@@ -2155,12 +2155,13 @@ SETUP_HTML = r'''<!DOCTYPE html>
             theme: {
                 extend: {
                     colors: {
-                        ardBg: '#121316',
+                        ardBg: '#14161b',
                         ardPanel: '#1a1c23',
-                        ardBorder: '#2d313f',
+                        ardLog: '#0f1116',
+                        ardBorder: '#2a2d37',
                         ardTeal: '#00b4b6',
-                        ardTextMain: '#e0e2ec',
-                        ardTextMuted: '#8b92a5'
+                        ardTextMain: '#e4e7ef',
+                        ardTextMuted: '#8a92a4'
                     },
                     fontFamily: { sans: ['Inter', 'sans-serif'], mono: ['JetBrains Mono', 'monospace'] }
                 }
@@ -2168,28 +2169,65 @@ SETUP_HTML = r'''<!DOCTYPE html>
         }
     </script>
     <style>
-        body { background-color: #121316; color: #e0e2ec; }
-        .loader { border: 3px solid #2d313f; border-top: 3px solid #00b4b6; border-radius: 50%; width: 28px; height: 28px; animation: spin 1s linear infinite; }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #14161b;
+            color: #e4e7ef;
+        }
+        .loader {
+            border: 2.5px solid #2a2d37;
+            border-top: 2.5px solid #00b4b6;
+            border-radius: 50%;
+            width: 18px;
+            height: 18px;
+            animation: spin 0.9s linear infinite;
+        }
         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
     </style>
 </head>
-<body class="h-screen w-screen flex flex-col items-center justify-center font-sans antialiased p-6">
-    <div class="bg-ardPanel border border-ardBorder p-8 rounded-xl shadow-2xl flex flex-col items-center w-full max-w-xl">
-        <div class="flex flex-col items-center gap-2 mb-3">
-            <img src="/static/icons/airlift.svg" alt="AirLift Studio" class="w-14 h-14 drop-shadow-lg">
-            <h2 class="text-3xl font-semibold text-white tracking-wide"><span class="text-ardTeal font-bold">AirLift</span> Studio</h2>
+<body class="font-sans antialiased flex flex-col bg-ardBg text-ardTextMain">
+    <div class="flex flex-col h-full w-full p-6 justify-between box-border">
+        <!-- Brand Header -->
+        <div class="flex items-center gap-3.5 pb-4 border-b border-ardBorder flex-shrink-0">
+            <img src="/static/icons/airlift.svg" alt="AirLift Studio" class="w-[52px] h-[52px] flex-shrink-0 drop-shadow-md">
+            <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2">
+                    <h1 class="text-[22px] font-bold tracking-tight leading-tight text-white">
+                        <span class="text-ardTeal">AirLift</span> Studio
+                    </h1>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-[#122b2e] text-ardTeal border border-[#1f5a5c]">v{{ app_version|default('2.0.3') }}</span>
+                </div>
+                <p class="text-xs text-ardTextMuted mt-0.5 truncate">Setting up compilers and ESP32/ESP8266 toolchains.</p>
+            </div>
         </div>
-        <p class="text-ardTextMuted text-sm mb-6 text-center">Configuring embedded compilers and hardware toolchains.</p>
-        <div class="flex items-center gap-4 mb-4 w-full px-2">
-            <div class="loader flex-shrink-0" id="spinner"></div>
-            <div id="status-text" class="font-medium text-white text-sm flex-1">Initializing...</div>
+
+        <!-- Progress + Status -->
+        <div class="pt-4 pb-3 flex-shrink-0">
+            <div class="flex items-center gap-2.5 mb-2.5">
+                <div class="loader flex-shrink-0" id="spinner"></div>
+                <div id="status-text" class="font-medium text-white text-[13px] flex-1 truncate">Initializing...</div>
+                <span id="pct-text" class="text-xs font-mono font-semibold text-ardTeal tabular-nums flex-shrink-0">0%</span>
+            </div>
+            <div class="w-full bg-[#20232b] rounded-full h-1.5 overflow-hidden border border-ardBorder">
+                <div id="pbar" class="bg-ardTeal h-full rounded-full transition-all duration-300" style="width: 4%;"></div>
+            </div>
         </div>
-        <div class="w-full bg-[#121316] rounded-full h-2 mb-6 overflow-hidden border border-ardBorder relative">
-            <div id="pbar" class="bg-ardTeal h-2 rounded-full transition-all duration-300 w-0"></div>
+
+        <!-- Compact Log Console -->
+        <div class="flex flex-col flex-1 min-h-0">
+            <div class="flex items-center justify-between px-3 py-1.5 bg-ardPanel border border-b-0 border-ardBorder rounded-t-lg flex-shrink-0">
+                <span class="text-[10px] font-mono font-semibold tracking-wider text-ardTextMuted">SETUP LOG</span>
+            </div>
+            <div id="logs" class="w-full bg-ardLog border border-ardBorder rounded-b-lg p-3 font-mono text-[11px] leading-relaxed text-ardTextMuted overflow-y-auto whitespace-pre-wrap" style="height: 170px; max-height: 170px;">Starting checks...</div>
         </div>
-        <div id="logs" class="w-full h-44 bg-[#121316] border border-ardBorder rounded-lg p-3 font-mono text-xs text-ardTextMuted overflow-y-auto whitespace-pre-wrap">Starting checks...</div>
-        <div id="retry-row" class="hidden w-full mt-4 items-center justify-end gap-3">
-            <button type="button" id="retry-btn" onclick="retrySetup()" class="px-5 h-9 rounded-full bg-ardTeal hover:bg-[#00c6c8] text-[#0d1216] text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-2 disabled:opacity-50 disabled:pointer-events-none">
+
+        <!-- Error Retry Action -->
+        <div id="retry-row" class="hidden w-full pt-3.5 items-center justify-end gap-3 flex-shrink-0">
+            <button type="button" id="retry-btn" onclick="retrySetup()" class="px-5 h-[40px] rounded-full bg-ardTeal hover:bg-[#00c8ca] text-[#0b1417] text-[13px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-2 disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap">
                 <i class="ph-bold ph-arrows-clockwise text-sm"></i>
                 <span>Retry Setup</span>
             </button>
@@ -2204,23 +2242,40 @@ SETUP_HTML = r'''<!DOCTYPE html>
             _setupTimer = setInterval(() => {
                 fetch('/api/setup_status', { headers: { 'X-AirLift-Token': _alToken } }).then(r=>r.json()).then(data => {
                     const st = document.getElementById('status-text');
+                    const pct = document.getElementById('pct-text');
                     const pb = document.getElementById('pbar');
                     const sp = document.getElementById('spinner');
                     const rr = document.getElementById('retry-row');
                     const rb = document.getElementById('retry-btn');
+                    const prog = Math.max(0, Math.min(100, Math.round(data.progress || 0)));
                     st.innerText = data.stage || data.status || 'Configuring...';
-                    pb.style.width = (data.progress || 0) + '%';
-                    let lg = document.getElementById('logs');
+                    pct.innerText = prog + '%';
+                    pb.style.width = Math.max(4, prog) + '%';
+                    const lg = document.getElementById('logs');
                     if (data.log && lg.innerText !== data.log) {
                         lg.innerText = data.log;
                         lg.scrollTop = lg.scrollHeight;
                     }
-                    if (data.done) { clearInterval(_setupTimer); _setupTimer = null; window.location.reload(); }
+                    if (data.done) {
+                        clearInterval(_setupTimer);
+                        _setupTimer = null;
+                        pct.innerText = '100%';
+                        pb.style.width = '100%';
+                        try {
+                            if (window.pywebview && window.pywebview.api && window.pywebview.api.expand_to_ide_window) {
+                                window.pywebview.api.expand_to_ide_window();
+                            }
+                        } catch (e) {}
+                        setTimeout(() => window.location.reload(), 120);
+                        return;
+                    }
                     if (data.error) {
                         clearInterval(_setupTimer);
                         _setupTimer = null;
                         st.innerText = "Setup Failed! Check Logs Below.";
                         st.classList.add("text-red-400");
+                        pct.classList.remove("text-ardTeal");
+                        pct.classList.add("text-red-400");
                         sp.style.display = "none";
                         pb.classList.remove("bg-ardTeal");
                         pb.classList.add("bg-red-500");
@@ -2234,6 +2289,7 @@ SETUP_HTML = r'''<!DOCTYPE html>
 
         function retrySetup() {
             const st = document.getElementById('status-text');
+            const pct = document.getElementById('pct-text');
             const pb = document.getElementById('pbar');
             const sp = document.getElementById('spinner');
             const rr = document.getElementById('retry-row');
@@ -2242,6 +2298,9 @@ SETUP_HTML = r'''<!DOCTYPE html>
             rb.disabled = true;
             st.classList.remove("text-red-400");
             st.innerText = "Retrying setup...";
+            pct.classList.remove("text-red-400");
+            pct.classList.add("text-ardTeal");
+            pct.innerText = "5%";
             sp.style.display = "";
             pb.classList.remove("bg-red-500");
             pb.classList.add("bg-ardTeal");

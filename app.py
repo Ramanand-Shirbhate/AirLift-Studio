@@ -24,7 +24,7 @@ from backend.serial_mgr import close_serial_connection
 from backend import state
 from backend.state import WSERIAL_SESSIONS
 from backend.storage import db, prefs
-from backend.toolchain import setup_environment_thread
+from backend.toolchain import find_arduino_cli, setup_environment_thread
 
 
 def create_app() -> Flask:
@@ -191,6 +191,49 @@ def _report_linux_startup_failure(exc: BaseException) -> None:
     _show_linux_startup_error_dialog(dialog_msg)
 
 
+def _needs_first_run_setup() -> bool:
+    """Fast check for whether AirLift Studio needs its compact floating first-run setup window."""
+    if state.SETUP_STATE.get("done"):
+        return False
+    if not find_arduino_cli():
+        return True
+    for _ in range(15):
+        if state.SETUP_STATE.get("done"):
+            return False
+        if state.SETUP_STATE.get("error"):
+            return True
+        time.sleep(0.1)
+    return not state.SETUP_STATE.get("done")
+
+
+def _center_window_xy(width: int, height: int, is_lin: bool, is_win: bool):
+    """Returns centered (x, y) on the primary display when available, else (None, None)."""
+    try:
+        if is_lin:
+            import gi
+            gi.require_version("Gdk", "3.0")
+            from gi.repository import Gdk
+            display = Gdk.Display.get_default()
+            if display is not None:
+                monitor = display.get_primary_monitor() or display.get_monitor(0)
+                if monitor is not None:
+                    geo = monitor.get_geometry()
+                    return (
+                        geo.x + max(0, (geo.width - width) // 2),
+                        geo.y + max(0, (geo.height - height) // 2),
+                    )
+        elif is_win:
+            import ctypes
+            user32 = ctypes.windll.user32
+            sw = int(user32.GetSystemMetrics(0) or 0)
+            sh = int(user32.GetSystemMetrics(1) or 0)
+            if sw > 0 and sh > 0:
+                return max(0, (sw - width) // 2), max(0, (sh - height) // 2)
+    except Exception:
+        pass
+    return None, None
+
+
 def main():
     if sys.stdout is None:
         sys.stdout = open(os.devnull, "w")
@@ -219,8 +262,10 @@ def main():
 
     is_win = (sys.platform == "win32")
     is_lin = sys.platform.startswith("linux")
+    saved_bounds = prefs.get("window_bounds")
     close_state = {"is_dirty": False, "force_close": False, "prompt_open": False}
-    desktop_api = DesktopApi(close_state=close_state)
+    window_mode = {"in_setup": False}
+    desktop_api = DesktopApi(close_state=close_state, window_mode=window_mode, saved_bounds=saved_bounds)
 
     if is_win:
         ico_path = resource_path(os.path.join("frontend", "static", "icons", "airlift.ico"))
@@ -252,31 +297,41 @@ def main():
         except Exception:
             pass
 
-    # Restore saved window geometry safely (fallback to 1280x820 if off-screen / unplugged monitor)
-    saved_bounds = prefs.get("window_bounds")
-    win_w, win_h = 1280, 820
-    win_x, win_y = None, None
-    start_maximized = False
-    if isinstance(saved_bounds, dict):
-        sw = max(960, int(saved_bounds.get("width") or 1280))
-        sh = max(620, int(saved_bounds.get("height") or 820))
-        sx = saved_bounds.get("x")
-        sy = saved_bounds.get("y")
-        start_maximized = bool(saved_bounds.get("maximized", False))
-        win_w, win_h = sw, sh
-        if sx is not None and sy is not None:
-            if not is_win or _win32_rect_is_visible(sx, sy, sw, sh):
-                win_x, win_y = int(sx), int(sy)
-            else:
-                win_w, win_h = 1280, 820
-                win_x, win_y = None, None
+    needs_setup = _needs_first_run_setup()
+    window_mode["in_setup"] = needs_setup
+
+    if needs_setup:
+        # Compact centered floating installer window during first-run toolchain setup
+        win_w, win_h = 560, 520
+        win_min = (500, 460)
+        win_x, win_y = _center_window_xy(win_w, win_h, is_lin, is_win)
+        start_maximized = False
+    else:
+        # Restore saved IDE window geometry safely (fallback to 1280x820 if off-screen / unplugged monitor)
+        win_w, win_h = 1280, 820
+        win_min = (960, 620)
+        win_x, win_y = None, None
+        start_maximized = False
+        if isinstance(saved_bounds, dict):
+            sw = max(960, int(saved_bounds.get("width") or 1280))
+            sh = max(620, int(saved_bounds.get("height") or 820))
+            sx = saved_bounds.get("x")
+            sy = saved_bounds.get("y")
+            start_maximized = bool(saved_bounds.get("maximized", False))
+            win_w, win_h = sw, sh
+            if sx is not None and sy is not None:
+                if not is_win or _win32_rect_is_visible(sx, sy, sw, sh):
+                    win_x, win_y = int(sx), int(sy)
+                else:
+                    win_w, win_h = 1280, 820
+                    win_x, win_y = None, None
 
     win_kwargs = {
-        "title": "AirLift Studio",
+        "title": "AirLift Studio Setup" if needs_setup else "AirLift Studio",
         "url": f"http://127.0.0.1:{APP_PORT}",
         "width": win_w,
         "height": win_h,
-        "min_size": (960, 620),
+        "min_size": win_min,
         "background_color": "#14161b",
         "frameless": False,
         "confirm_close": False,
@@ -330,13 +385,15 @@ def main():
 
         cached_bounds = {
             "bounds": dict(saved_bounds) if isinstance(saved_bounds, dict) else {
-                "width": win_w,
-                "height": win_h,
-                "maximized": start_maximized,
+                "width": 1280,
+                "height": 820,
+                "maximized": False,
             }
         }
 
         def _on_resized(w_val, h_val):
+            if window_mode.get("in_setup"):
+                return
             try:
                 cur = dict(cached_bounds["bounds"] or {})
                 cur["width"] = max(960, int(w_val))
@@ -346,6 +403,8 @@ def main():
                 pass
 
         def _on_moved(x_val, y_val):
+            if window_mode.get("in_setup"):
+                return
             try:
                 cur = dict(cached_bounds["bounds"] or {})
                 cur["x"] = int(x_val)
@@ -363,7 +422,7 @@ def main():
         def _on_closing():
             # Never call get_window_bounds() or evaluate_js() synchronously inside closing (deadlocks GTK!)
             if close_state["force_close"] or not close_state["is_dirty"]:
-                if cached_bounds["bounds"]:
+                if not window_mode.get("in_setup") and cached_bounds["bounds"]:
                     try:
                         prefs.update({"window_bounds": cached_bounds["bounds"]})
                     except Exception:
@@ -387,7 +446,7 @@ def main():
             return False
 
         def _on_closed():
-            if cached_bounds["bounds"]:
+            if not window_mode.get("in_setup") and cached_bounds["bounds"]:
                 try:
                     prefs.update({"window_bounds": cached_bounds["bounds"]})
                 except Exception:

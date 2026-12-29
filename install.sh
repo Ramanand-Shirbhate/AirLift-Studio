@@ -530,11 +530,12 @@ prebuilt = sys.argv[1] == "1"
 if not prebuilt:
     import venv, ensurepip  # noqa: F401
 import gi
+gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
 for ver in ("4.1", "4.0"):
     try:
         gi.require_version("WebKit2", ver)
-        from gi.repository import Gtk, WebKit2  # noqa: F401
+        from gi.repository import Gdk, Gtk, WebKit2  # noqa: F401
         raise SystemExit(0)
     except Exception:
         continue
@@ -559,11 +560,67 @@ linux_manual_deps_cmd() {
 run_as_root() {
   if [[ "$(id -u)" -eq 0 ]]; then
     "$@"
-  elif command -v sudo >/dev/null 2>&1; then
-    sudo "$@"
-  else
-    return 1
+    return $?
   fi
+
+  if command -v sudo >/dev/null 2>&1 && sudo -n true >/dev/null 2>&1; then
+    sudo -n "$@"
+    return $?
+  fi
+
+  local has_gui=0
+  if [[ -n "${DISPLAY:-}" || -n "${WAYLAND_DISPLAY:-}" ]]; then
+    has_gui=1
+  fi
+
+  if [[ "$has_gui" -eq 1 ]] && command -v pkexec >/dev/null 2>&1; then
+    local pk_rc=0
+    pkexec "$@" || pk_rc=$?
+    if [[ "$pk_rc" -eq 126 ]]; then
+      warn "Authentication cancelled."
+      return 126
+    fi
+    if [[ "$pk_rc" -ne 127 ]]; then
+      return "$pk_rc"
+    fi
+  fi
+
+  if command -v sudo >/dev/null 2>&1; then
+    if [[ "$has_gui" -eq 1 ]] && command -v zenity >/dev/null 2>&1; then
+      local askpass
+      askpass="$(mktemp)"
+      cat > "$askpass" <<'APEOF'
+#!/usr/bin/env bash
+exec zenity --password --title="AirLift Studio Setup"
+APEOF
+      chmod 700 "$askpass"
+      local z_rc=0
+      SUDO_ASKPASS="$askpass" sudo -A "$@" || z_rc=$?
+      rm -f "$askpass"
+      return "$z_rc"
+    fi
+    if [[ "$has_gui" -eq 1 ]] && command -v kdialog >/dev/null 2>&1; then
+      local askpass
+      askpass="$(mktemp)"
+      cat > "$askpass" <<'APEOF'
+#!/usr/bin/env bash
+exec kdialog --password "AirLift Studio needs administrator privileges to install GTK3/WebKit2GTK."
+APEOF
+      chmod 700 "$askpass"
+      local k_rc=0
+      SUDO_ASKPASS="$askpass" sudo -A "$@" || k_rc=$?
+      rm -f "$askpass"
+      return "$k_rc"
+    fi
+    if [[ -e /dev/tty ]]; then
+      sudo "$@" </dev/tty
+      return $?
+    fi
+    sudo "$@"
+    return $?
+  fi
+
+  return 1
 }
 
 can_continue_root() {
@@ -584,14 +641,15 @@ linux_install_gui_deps() {
   local manual_cmd
   manual_cmd="$(linux_manual_deps_cmd)"
 
-  if [[ "$(id -u)" -ne 0 ]] && ! command -v sudo >/dev/null 2>&1; then
-    warn "GTK3 / WebKit2GTK runtime is missing and 'sudo' is unavailable."
+  if [[ "$(id -u)" -ne 0 ]] && ! command -v pkexec >/dev/null 2>&1 && ! command -v sudo >/dev/null 2>&1; then
+    warn "GTK3 / WebKit2GTK runtime is missing and neither 'pkexec' nor 'sudo' is available."
     info "Install manually with: ${manual_cmd}"
     return 0
   fi
 
-  info "Installing GTK3 + WebKit2GTK runtime required for the desktop window (sudo password may be requested)..."
+  info "Installing GTK3 + WebKit2GTK runtime required for the desktop window (graphical password prompt may appear)..."
 
+  local elev_rc=0
   if command -v apt-get >/dev/null 2>&1; then
     local webkit_pkg="gir1.2-webkit2-4.1"
     if command -v apt-cache >/dev/null 2>&1; then
@@ -599,28 +657,34 @@ linux_install_gui_deps() {
         webkit_pkg="gir1.2-webkit2-4.0"
       fi
     fi
-    run_as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y python3-venv python3-gi python3-gi-cairo gir1.2-gtk-3.0 "$webkit_pkg" || true
-    if ! linux_has_gui_deps && [[ "$webkit_pkg" == "gir1.2-webkit2-4.1" ]] && can_continue_root; then
-      run_as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y python3-venv python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.0 || true
+    run_as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y python3-venv python3-gi python3-gi-cairo gir1.2-gtk-3.0 "$webkit_pkg" || elev_rc=$?
+    if [[ "$elev_rc" -ne 126 ]] && ! linux_has_gui_deps && [[ "$webkit_pkg" == "gir1.2-webkit2-4.1" ]] && can_continue_root; then
+      run_as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y python3-venv python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.0 || elev_rc=$?
     fi
   elif command -v dnf >/dev/null 2>&1; then
-    run_as_root dnf install -y python3-gobject gtk3 webkit2gtk4.1 || true
-    if ! linux_has_gui_deps && can_continue_root; then
-      run_as_root dnf install -y python3-gobject gtk3 webkit2gtk4.0 || true
+    run_as_root dnf install -y python3-gobject gtk3 webkit2gtk4.1 || elev_rc=$?
+    if [[ "$elev_rc" -ne 126 ]] && ! linux_has_gui_deps && can_continue_root; then
+      run_as_root dnf install -y python3-gobject gtk3 webkit2gtk4.0 || elev_rc=$?
     fi
   elif command -v pacman >/dev/null 2>&1; then
-    run_as_root pacman -S --needed --noconfirm python-gobject gtk3 webkit2gtk-4.1 || true
-    if ! linux_has_gui_deps && can_continue_root; then
-      run_as_root pacman -S --needed --noconfirm python-gobject gtk3 webkit2gtk || true
+    run_as_root pacman -S --needed --noconfirm python-gobject gtk3 webkit2gtk-4.1 || elev_rc=$?
+    if [[ "$elev_rc" -ne 126 ]] && ! linux_has_gui_deps && can_continue_root; then
+      run_as_root pacman -S --needed --noconfirm python-gobject gtk3 webkit2gtk || elev_rc=$?
     fi
   elif command -v zypper >/dev/null 2>&1; then
-    run_as_root zypper --non-interactive install python3-gobject typelib-1_0-Gtk-3_0 typelib-1_0-WebKit2-4_1 || true
-    if ! linux_has_gui_deps && can_continue_root; then
-      run_as_root zypper --non-interactive install python3-gobject typelib-1_0-Gtk-3_0 typelib-1_0-WebKit2-4_0 || true
+    run_as_root zypper --non-interactive install python3-gobject typelib-1_0-Gtk-3_0 typelib-1_0-WebKit2-4_1 || elev_rc=$?
+    if [[ "$elev_rc" -ne 126 ]] && ! linux_has_gui_deps && can_continue_root; then
+      run_as_root zypper --non-interactive install python3-gobject typelib-1_0-Gtk-3_0 typelib-1_0-WebKit2-4_0 || elev_rc=$?
     fi
   else
     warn "Unrecognized Linux package manager; could not auto-install GTK3 / WebKit2GTK."
     info "${manual_cmd}"
+    return 0
+  fi
+
+  if [[ "$elev_rc" -eq 126 ]]; then
+    warn "Skipped automatic package install because authentication was cancelled."
+    info "Install manually with: ${manual_cmd}"
     return 0
   fi
 
