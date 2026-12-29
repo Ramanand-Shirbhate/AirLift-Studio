@@ -928,7 +928,8 @@ Exec=${EXEC_ESCAPED}
 Icon=${ICON_FIELD}
 Terminal=false
 Categories=Development;IDE;Electronics;
-StartupWMClass=AirLift_Studio
+StartupWMClass=airlift-studio
+StartupNotify=true
 EOF
   chmod +x "$DESKTOP_ENTRY"
   cp -f "$DESKTOP_ENTRY" "$DESKTOP_SHORTCUT"

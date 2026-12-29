@@ -191,10 +191,38 @@ def main():
     threading.Thread(target=background_cloud_collab_loop, daemon=True).start()
 
     is_win = (sys.platform == "win32")
-    desktop_api = DesktopApi()
-    ico_path = resource_path(
-        os.path.join("frontend", "static", "icons", "airlift.ico" if is_win else "favicon.png")
-    )
+    is_lin = sys.platform.startswith("linux")
+    close_state = {"is_dirty": False, "force_close": False, "prompt_open": False}
+    desktop_api = DesktopApi(close_state=close_state)
+
+    if is_win:
+        ico_path = resource_path(os.path.join("frontend", "static", "icons", "airlift.ico"))
+    elif is_lin:
+        ico_candidates = [
+            resource_path(os.path.join("frontend", "static", "icons", "airlift-desktop-256.png")),
+            os.path.join(
+                os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share"),
+                "icons", "hicolor", "256x256", "apps", "airlift-studio.png",
+            ),
+            resource_path(os.path.join("frontend", "static", "icons", "favicon.png")),
+        ]
+        ico_path = next((p for p in ico_candidates if p and os.path.isfile(p)), ico_candidates[-1])
+    else:
+        ico_path = resource_path(os.path.join("frontend", "static", "icons", "favicon.png"))
+
+    if is_lin:
+        try:
+            import gi
+            gi.require_version("Gtk", "3.0")
+            from gi.repository import GLib, Gdk, Gtk
+            GLib.set_prgname("airlift-studio")
+            GLib.set_application_name("AirLift Studio")
+            Gdk.set_program_class("airlift-studio")
+            Gtk.Window.set_default_icon_name("airlift-studio")
+            if ico_path and os.path.exists(ico_path):
+                Gtk.Window.set_default_icon_from_file(ico_path)
+        except Exception:
+            pass
 
     # Restore saved window geometry safely (fallback to 1280x820 if off-screen / unplugged monitor)
     saved_bounds = prefs.get("window_bounds")
@@ -223,6 +251,7 @@ def main():
         "min_size": (960, 620),
         "background_color": "#14161b",
         "frameless": False,
+        "confirm_close": False,
         "resizable": True,
         "zoomable": False,
         "js_api": desktop_api,
@@ -231,6 +260,39 @@ def main():
         win_kwargs["x"] = win_x
         win_kwargs["y"] = win_y
 
+    cleanup_lock = threading.Lock()
+    cleanup_done = {"started": False}
+
+    def _run_bounded_cleanup(timeout_sec: float = 1.5):
+        with cleanup_lock:
+            if cleanup_done["started"]:
+                return
+            cleanup_done["started"] = True
+        try:
+            db.save(sync_cloud=False)
+        except Exception:
+            pass
+
+        def _bg_teardown():
+            try:
+                stop_active_wan_session()
+            except Exception:
+                pass
+            try:
+                close_serial_connection()
+            except Exception:
+                pass
+            for _s in list(WSERIAL_SESSIONS.values()):
+                try:
+                    _s.close()
+                except Exception:
+                    pass
+
+        t = threading.Thread(target=_bg_teardown, daemon=True)
+        t.start()
+        t.join(timeout=timeout_sec)
+
+    exit_code = 0
     try:
         import webview
 
@@ -238,20 +300,74 @@ def main():
         desktop_api.set_window(win)
         state.MAIN_WINDOW = win
 
-        def _persist_window_bounds():
+        cached_bounds = {
+            "bounds": dict(saved_bounds) if isinstance(saved_bounds, dict) else {
+                "width": win_w,
+                "height": win_h,
+                "maximized": start_maximized,
+            }
+        }
+
+        def _on_resized(w_val, h_val):
             try:
-                b = desktop_api.get_window_bounds()
-                if b:
-                    prefs.update({"window_bounds": b})
+                cur = dict(cached_bounds["bounds"] or {})
+                cur["width"] = max(960, int(w_val))
+                cur["height"] = max(620, int(h_val))
+                cached_bounds["bounds"] = cur
             except Exception:
                 pass
+
+        def _on_moved(x_val, y_val):
             try:
-                stop_active_wan_session()
+                cur = dict(cached_bounds["bounds"] or {})
+                cur["x"] = int(x_val)
+                cur["y"] = int(y_val)
+                cached_bounds["bounds"] = cur
             except Exception:
                 pass
 
         try:
-            win.events.closing += _persist_window_bounds
+            win.events.resized += _on_resized
+            win.events.moved += _on_moved
+        except Exception:
+            pass
+
+        def _on_closing():
+            # Never call get_window_bounds() or evaluate_js() synchronously inside closing (deadlocks GTK!)
+            if close_state["force_close"] or not close_state["is_dirty"]:
+                if cached_bounds["bounds"]:
+                    try:
+                        prefs.update({"window_bounds": cached_bounds["bounds"]})
+                    except Exception:
+                        pass
+                threading.Thread(target=_run_bounded_cleanup, args=(1.0,), daemon=True).start()
+                return True
+
+            if not close_state["prompt_open"]:
+                close_state["prompt_open"] = True
+
+                def _prompt_unsaved():
+                    try:
+                        win.evaluate_js("window.showUnsavedCloseModal && window.showUnsavedCloseModal()")
+                    except Exception:
+                        close_state["prompt_open"] = False
+
+                t = threading.Timer(0.01, _prompt_unsaved)
+                t.daemon = True
+                t.start()
+
+            return False
+
+        def _on_closed():
+            if cached_bounds["bounds"]:
+                try:
+                    prefs.update({"window_bounds": cached_bounds["bounds"]})
+                except Exception:
+                    pass
+
+        try:
+            win.events.closing += _on_closing
+            win.events.closed += _on_closed
         except Exception:
             pass
 
@@ -337,20 +453,17 @@ def main():
     except Exception as exc:
         if sys.platform.startswith("linux"):
             _report_linux_startup_failure(exc)
-            raise SystemExit(1) from exc
-        raise
+            exit_code = 1
+        else:
+            raise
     finally:
+        _run_bounded_cleanup(1.5)
         try:
-            stop_active_wan_session()
+            sys.stdout.flush()
+            sys.stderr.flush()
         except Exception:
             pass
-        close_serial_connection()
-        for _s in list(WSERIAL_SESSIONS.values()):
-            try:
-                _s.close()
-            except Exception:
-                pass
-        db.save()
+    os._exit(exit_code)
 
 
 if __name__ == "__main__":

@@ -103,6 +103,28 @@
         let cmPreviewEditor;
         let previewEdited = false;
         let useEditedPreview = false;
+        let hasUnsavedChanges = false;
+        let _lastSyncedDirtyState = null;
+        let _suppressDirtyTracking = false;
+        let _skipBeforeUnloadAutosave = false;
+
+        function setUnsavedChanges(dirty) {
+            const next = Boolean(dirty);
+            if (hasUnsavedChanges === next && _lastSyncedDirtyState === next) return;
+            hasUnsavedChanges = next;
+            _lastSyncedDirtyState = next;
+            const api = window.pywebview && window.pywebview.api;
+            if (api && typeof api.set_dirty_state === 'function') {
+                Promise.resolve(api.set_dirty_state(next)).catch(() => {});
+            }
+        }
+        window.addEventListener('pywebviewready', () => {
+            const api = window.pywebview && window.pywebview.api;
+            if (api && typeof api.set_dirty_state === 'function') {
+                _lastSyncedDirtyState = hasUnsavedChanges;
+                Promise.resolve(api.set_dirty_state(hasUnsavedChanges)).catch(() => {});
+            }
+        });
         let previewSuppressDirty = false;
         let previewLastGenerated = "";
         let editorWordWrap = false;

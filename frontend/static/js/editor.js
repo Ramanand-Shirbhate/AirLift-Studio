@@ -579,7 +579,12 @@
                 wrapBtn.classList.add('text-ardTextMuted', 'border-transparent');
             }
             if (cmEditor) {
-                cmEditor.setValue(sketchFiles[fname] || "");
+                _suppressDirtyTracking = true;
+                try {
+                    cmEditor.setValue(sketchFiles[fname] || "");
+                } finally {
+                    _suppressDirtyTracking = false;
+                }
                 setTimeout(() => {
                     cmEditor.refresh();
                     updateStatusBarForEditor(cmEditor);
@@ -613,6 +618,7 @@
                 sketchFiles[name] = `#include <Arduino.h>\n\n// ${name}\n`;
             }
             selectSketchFileTab(name);
+            setUnsavedChanges(true);
             logToOutput(`[File] Created '${name}' tab in sketch folder.`);
         }
 
@@ -630,6 +636,7 @@
             delete sketchFiles[oldName];
             if (activeSketchFile === oldName) activeSketchFile = newName;
             renderSketchFileTabs();
+            setUnsavedChanges(true);
             logToOutput(`[File] Renamed '${oldName}' to '${newName}'.`);
             if (typeof scheduleWorkspaceAutosave === 'function') scheduleWorkspaceAutosave();
         }
@@ -639,6 +646,7 @@
             if (fname === mainFile) return;
             if (!confirm(`Delete '${fname}' from this sketch?`)) return;
             delete sketchFiles[fname];
+            setUnsavedChanges(true);
             if (activeSketchFile === fname) {
                 selectSketchFileTab(mainFile, true);
                 return;
@@ -660,6 +668,7 @@
                 workspaceProjectName = "AirLiftSketch";
                 workspaceProjectPath = "";
                 selectSketchFileTab("Sketch.ino", true);
+                setUnsavedChanges(false);
                 logToOutput("[File] Created new starter sketch.");
                 scheduleWorkspaceAutosave();
             }
@@ -688,6 +697,7 @@
             useEditedPreview = false;
             updatePreviewBadgeUI();
             selectSketchFileTab(resolvedMain, true);
+            setUnsavedChanges(false);
             const fnames = Object.keys(sketchFiles);
             logToOutput(`[File] Loaded ${label} (${fnames.length} file${fnames.length > 1 ? 's' : ''}: ${fnames.join(', ')}).`);
             showToast(`Loaded ${fnames.length} file${fnames.length > 1 ? 's' : ''}: ${resolvedMain}`, 'success', 2200);
@@ -1046,6 +1056,7 @@
                     }
                 }, 40);
                 setAutosaveStatus('Saved', false);
+                setUnsavedChanges(false);
                 return true;
             } finally {
                 _workspaceRestoring = false;
@@ -1084,11 +1095,86 @@
                 }
                 workspaceProjectPath = data.folder_path || folderPath;
                 workspaceProjectName = data.project_name || workspaceProjectName;
+                setUnsavedChanges(false);
                 scheduleWorkspaceAutosave(true);
                 showToast(`Saved ${data.saved_files.length} file(s) to ${workspaceProjectName}`, 'success', 2800);
                 logToOutput(`[File] Saved project folder: ${workspaceProjectPath}`);
             } catch (e) {
                 showToast('Failed to save project folder: ' + e, 'error', 3600);
+            }
+        }
+
+        async function saveManualWorkspace() {
+            saveCurrentTabBuffer();
+            let payload;
+            try {
+                payload = buildWorkspaceSnapshot();
+                await fetch('/api/workspace/autosave', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (workspaceProjectPath) {
+                    await fetch('/api/workspace/save_folder', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            folder_path: workspaceProjectPath,
+                            project_name: workspaceProjectName,
+                            files: sketchFiles
+                        })
+                    });
+                }
+                setAutosaveStatus('Saved', false);
+                setUnsavedChanges(false);
+            } catch (e) {}
+        }
+
+        function showUnsavedCloseModal() {
+            const dlg = document.getElementById('unsaved-close-dialog');
+            if (!dlg || typeof dlg.showModal !== 'function') {
+                if (window.pywebview && window.pywebview.api && window.pywebview.api.force_close_window) {
+                    window.pywebview.api.force_close_window();
+                }
+                return;
+            }
+            if (!dlg.open) dlg.showModal();
+        }
+        window.showUnsavedCloseModal = showUnsavedCloseModal;
+
+        async function unsavedCloseSave() {
+            const saveBtn = document.getElementById('unsaved-close-save');
+            const discardBtn = document.getElementById('unsaved-close-discard');
+            if (saveBtn) saveBtn.disabled = true;
+            if (discardBtn) discardBtn.disabled = true;
+            try {
+                await saveManualWorkspace();
+            } finally {
+                const dlg = document.getElementById('unsaved-close-dialog');
+                if (dlg && dlg.open) dlg.close();
+                if (saveBtn) saveBtn.disabled = false;
+                if (discardBtn) discardBtn.disabled = false;
+                if (window.pywebview && window.pywebview.api && window.pywebview.api.force_close_window) {
+                    window.pywebview.api.force_close_window();
+                }
+            }
+        }
+
+        function unsavedCloseDiscard() {
+            _skipBeforeUnloadAutosave = true;
+            setUnsavedChanges(false);
+            const dlg = document.getElementById('unsaved-close-dialog');
+            if (dlg && dlg.open) dlg.close();
+            if (window.pywebview && window.pywebview.api && window.pywebview.api.force_close_window) {
+                window.pywebview.api.force_close_window();
+            }
+        }
+
+        function unsavedCloseCancel() {
+            const dlg = document.getElementById('unsaved-close-dialog');
+            if (dlg && dlg.open) dlg.close();
+            if (window.pywebview && window.pywebview.api && window.pywebview.api.cancel_close_prompt) {
+                Promise.resolve(window.pywebview.api.cancel_close_prompt()).catch(() => {});
             }
         }
 

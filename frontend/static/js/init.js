@@ -13,8 +13,14 @@
             populateLibraryExamples();
 
             const commonKeys = {
-                "Ctrl-S": function() { triggerCompileOnly(); },
-                "Cmd-S": function() { triggerCompileOnly(); },
+                "Ctrl-S": function() {
+                    if (typeof saveManualWorkspace === 'function') saveManualWorkspace();
+                    triggerCompileOnly();
+                },
+                "Cmd-S": function() {
+                    if (typeof saveManualWorkspace === 'function') saveManualWorkspace();
+                    triggerCompileOnly();
+                },
                 "Ctrl-R": function() { triggerCompileOnly(); },
                 "Cmd-R": function() { triggerCompileOnly(); },
                 "Ctrl-U": function() { deployFirmware(); },
@@ -27,7 +33,10 @@
 
             // Initialize Primary CodeMirror IDE (Sketch.ino + .h/.cpp tabs)
             cmEditor = CodeMirror.fromTextArea(document.getElementById('code-editor'), buildEditorOptions(commonKeys, false));
-            cmEditor.on("change", function() {
+            cmEditor.on("change", function(cm, changeObj) {
+                if (_workspaceReady && !_workspaceRestoring && !_suppressDirtyTracking && changeObj && changeObj.origin !== 'setValue') {
+                    setUnsavedChanges(true);
+                }
                 if (activeEditorPane === 'raw') updateStatusBarForEditor(cmEditor);
                 if (typeof setVerifyChip === 'function' && !activeBin) setVerifyChip('');
                 if (typeof scheduleWorkspaceAutosave === 'function') scheduleWorkspaceAutosave();
@@ -38,13 +47,16 @@
 
             // Initialize Editable OTA_Wrapped.ino Preview CodeMirror IDE
             cmPreviewEditor = CodeMirror.fromTextArea(document.getElementById('preview-textarea'), buildEditorOptions(commonKeys, true));
-            cmPreviewEditor.on("change", function() {
+            cmPreviewEditor.on("change", function(cm, changeObj) {
                 if (previewSuppressDirty) return;
                 const currentVal = cmPreviewEditor.getValue();
                 if (previewLastGenerated && currentVal !== previewLastGenerated) {
                     const wasEdited = previewEdited;
                     previewEdited = true;
                     useEditedPreview = true;
+                    if (_workspaceReady && !_workspaceRestoring && !_suppressDirtyTracking && changeObj && changeObj.origin !== 'setValue') {
+                        setUnsavedChanges(true);
+                    }
                     if (!wasEdited) {
                         showToast('Preview edited — Verify & Deploy will use your custom C++.', 'warning', 3600);
                     }
@@ -84,19 +96,29 @@
                 })
                 .finally(() => {
                     _workspaceReady = true;
+                    setUnsavedChanges(false);
                     if (typeof refreshRuntimeAnalysis === 'function') refreshRuntimeAnalysis();
                     fetchLibraries();
                 });
 
-            // Flush unsaved edits immediately when window closes or hides
+            // Flush unsaved edits immediately when window closes or hides (unless discarding)
             window.addEventListener('beforeunload', () => {
+                if (_skipBeforeUnloadAutosave) return;
                 if (typeof flushWorkspaceAutosave === 'function') flushWorkspaceAutosave(true);
             });
             document.addEventListener('visibilitychange', () => {
+                if (_skipBeforeUnloadAutosave) return;
                 if (document.visibilityState === 'hidden' && typeof flushWorkspaceAutosave === 'function') {
                     flushWorkspaceAutosave(true);
                 }
             });
+
+            const unsavedDlg = document.getElementById('unsaved-close-dialog');
+            if (unsavedDlg) {
+                unsavedDlg.addEventListener('cancel', () => {
+                    if (typeof unsavedCloseCancel === 'function') unsavedCloseCancel();
+                });
+            }
 
             // Silent background update check 5s after startup (never blocks offline/LAN launch)
             setTimeout(() => {

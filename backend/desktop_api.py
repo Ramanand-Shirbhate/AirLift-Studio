@@ -1,5 +1,6 @@
 """pywebview DesktopApi bridge for native OS dialogs, window bounds, and DWM theme sync."""
 import sys
+import threading
 
 from backend.platform_utils import open_path_in_file_manager, open_url_external
 from backend.storage import prefs
@@ -83,11 +84,42 @@ def _first_path(result):
 
 class DesktopApi:
     """Lets the UI open real OS dialogs and sync native OS window appearance."""
-    def __init__(self, window=None):
+    def __init__(self, window=None, close_state=None):
         self._window = window
+        self._close_state = close_state if close_state is not None else {
+            "is_dirty": False,
+            "force_close": False,
+            "prompt_open": False,
+        }
 
     def set_window(self, window):
         self._window = window
+
+    def set_dirty_state(self, is_dirty=False):
+        """Instant non-blocking update of editor dirty state from JS."""
+        self._close_state["is_dirty"] = bool(is_dirty)
+        return True
+
+    def cancel_close_prompt(self):
+        """Resets modal lock when user cancels the unsaved-changes prompt."""
+        self._close_state["prompt_open"] = False
+        return True
+
+    def force_close_window(self):
+        """Allows immediate close and destroys the window off the JS bridge thread."""
+        self._close_state["force_close"] = True
+        self._close_state["prompt_open"] = False
+        w = self._get_win()
+        if w is not None:
+            def _destroy():
+                try:
+                    w.destroy()
+                except Exception:
+                    pass
+            t = threading.Timer(0.02, _destroy)
+            t.daemon = True
+            t.start()
+        return True
 
     def _get_win(self):
         if self._window is not None:
