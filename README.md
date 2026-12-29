@@ -11,7 +11,7 @@ Cross-platform desktop IDE for **ESP32** and **ESP8266** with a compile-time mod
 [![License](https://img.shields.io/badge/License-GNU%20AGPL--3.0-blue)](LICENSE)
 [![Offline Ready](https://img.shields.io/badge/UI%20%26%20LAN-100%25%20Offline%20Ready-334155)](#core-ide-capabilities)
 
-<!-- VERCEL_SITE_URL -->
+**[Website & Install](https://airlift-studio.vercel.app)** · **[User Guide](https://airlift-studio.vercel.app/guide)** · **[Privacy Policy](https://airlift-studio.vercel.app/privacy)** · **[Terms](https://airlift-studio.vercel.app/terms)**
 
 <p>
   <a href="#quick-install">Quick Install</a> &middot;
@@ -189,7 +189,7 @@ AirLift Studio does not force one bloated wrapper onto every microcontroller. Th
 - **Encrypted Local Secrets:** Google OAuth tokens and Wi-Fi passwords are stored via OS Keyring (with DPAPI on Windows and `chmod 0600` fallback on POSIX). Wi-Fi passwords are never uploaded to Cloudflare R2.
 - **Hardened Archive & Update Safety:** Library `.zip` uploads reject path traversal, symlinks, executables, and zip bombs; in-app updates verify GitHub origin and PE/SHA-256 integrity before replacement.
 
-For full architecture diagrams, API tables, protocol flows, and contributor guides, read [**ARCHITECTURE.md**](ARCHITECTURE.md).
+For full architecture diagrams, API tables, protocol flows, and contributor guides, read [**ARCHITECTURE.md**](ARCHITECTURE.md), or browse the online [**User Guide**](https://airlift-studio.vercel.app/guide).
 
 ---
 
@@ -220,4 +220,5 @@ Contributions, bug reports, and feature ideas are warmly welcome! Open an issue 
 
 - **Source Code License:** AirLift Studio is licensed under the **GNU Affero General Public License v3.0 (GNU AGPL-3.0)** — see [**LICENSE**](LICENSE) and [**NOTICE**](NOTICE). Any redistributed, forked, or hosted/networked modified version (including deployments of the `index.js` Cloudflare Worker gateway) must preserve original copyright notices, clearly state modifications, and share its complete corresponding source code under AGPL-3.0.
 - **Brand & Logo Policy:** The **AirLift Studio** name, logo, and icon assets are protected under [**TRADEMARKS.md**](TRADEMARKS.md) and are not granted for reuse on forks, clones, or unofficial builds.
+- **Website & Policies:** [airlift-studio.vercel.app](https://airlift-studio.vercel.app) · [Privacy Policy](https://airlift-studio.vercel.app/privacy) · [Terms of Service](https://airlift-studio.vercel.app/terms)
 - **Maintainer:** **Ramanand Shirbhate** — `mr.ramanand.no.1@gmail.com`
