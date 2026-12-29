@@ -14,6 +14,7 @@ FROM_SOURCE=0
 UNINSTALL=0
 PURGE_DATA=0
 NO_LAUNCH=0
+SKIP_DEPS=0
 
 for arg in "$@"; do
   case "$arg" in
@@ -21,8 +22,9 @@ for arg in "$@"; do
     --uninstall)   UNINSTALL=1 ;;
     --purge-data)  PURGE_DATA=1 ;;
     --no-launch)   NO_LAUNCH=1 ;;
+    --skip-deps)   SKIP_DEPS=1 ;;
     -h|--help)
-      echo "Usage: install.sh [--from-source] [--uninstall] [--purge-data] [--no-launch]"
+      echo "Usage: install.sh [--from-source] [--uninstall] [--purge-data] [--no-launch] [--skip-deps]"
       exit 0
       ;;
     *)
@@ -76,6 +78,8 @@ if [[ "$OS_KIND" == "linux" ]]; then
   APP_DIR="${DATA_DIR}/app"
   SRC_DIR="${DATA_DIR}/src"
   BIN_LINK="${HOME}/.local/bin/airlift-studio"
+  UNINSTALL_SCRIPT="${DATA_DIR}/uninstall.sh"
+  UNINSTALL_BIN_LINK="${HOME}/.local/bin/airlift-uninstall"
   DESKTOP_APPS_DIR="${HOME}/.local/share/applications"
   DESKTOP_ENTRY="${DESKTOP_APPS_DIR}/airlift-studio.desktop"
   ICON_DIR="${HOME}/.local/share/icons/hicolor/scalable/apps"
@@ -83,6 +87,7 @@ if [[ "$OS_KIND" == "linux" ]]; then
   ICON_PNG_DIR="${HOME}/.local/share/icons/hicolor/256x256/apps"
   ICON_PNG_PATH="${ICON_PNG_DIR}/airlift-studio.png"
   USER_DESKTOP_DIR="$(xdg-user-dir DESKTOP 2>/dev/null || echo "${HOME}/Desktop")"
+  [[ -z "$USER_DESKTOP_DIR" ]] && USER_DESKTOP_DIR="${HOME}/Desktop"
   DESKTOP_SHORTCUT="${USER_DESKTOP_DIR}/AirLift Studio.desktop"
 else
   DATA_DIR="${HOME}/Library/Application Support/AirLiftStudio"
@@ -97,8 +102,14 @@ else
 fi
 
 stop_running() {
-  pkill -f "AirLift_Studio" >/dev/null 2>&1 || true
-  pkill -f "AirLift Studio.app" >/dev/null 2>&1 || true
+  if command -v pkill >/dev/null 2>&1; then
+    if [[ "$OS_KIND" == "linux" ]]; then
+      pkill -x "AirLift_Studio" >/dev/null 2>&1 || true
+      pkill -f "${APP_DIR}/AirLift_Studio" >/dev/null 2>&1 || true
+    else
+      pkill -f "AirLift Studio.app" >/dev/null 2>&1 || true
+    fi
+  fi
   sleep 0.5
 }
 
@@ -391,21 +402,288 @@ install_from_source() {
   ok "Built and installed AirLift Studio from source."
 }
 
-linux_check_prereqs() {
-  if ! python3 -c "import gi" >/dev/null 2>&1; then
-    warn "PyGObject / WebKitGTK (python3-gi) does not appear installed yet."
-    if command -v apt-get >/dev/null 2>&1; then
-      info "Fix on Debian/Ubuntu: sudo apt install python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1"
-    elif command -v dnf >/dev/null 2>&1; then
-      info "Fix on Fedora: sudo dnf install python3-gobject gtk3 webkit2gtk4.1"
-    elif command -v pacman >/dev/null 2>&1; then
-      info "Fix on Arch: sudo pacman -S python-gobject gtk3 webkit2gtk-4.1"
+linux_has_gui_deps() {
+  local ldconfig_bin=""
+  if command -v ldconfig >/dev/null 2>&1; then
+    ldconfig_bin="ldconfig"
+  elif [[ -x /sbin/ldconfig ]]; then
+    ldconfig_bin="/sbin/ldconfig"
+  fi
+  if [[ -n "$ldconfig_bin" ]]; then
+    if ! "$ldconfig_bin" -p 2>/dev/null | grep -E 'libwebkit2gtk-4\.(1|0)\.so' >/dev/null; then
+      return 1
     fi
   fi
+  command -v python3 >/dev/null 2>&1 || return 1
+  python3 - <<'PYEOF' >/dev/null 2>&1
+import gi
+gi.require_version("Gtk", "3.0")
+for ver in ("4.1", "4.0"):
+    try:
+        gi.require_version("WebKit2", ver)
+        from gi.repository import Gtk, WebKit2  # noqa: F401
+        raise SystemExit(0)
+    except Exception:
+        continue
+raise SystemExit(1)
+PYEOF
+}
 
-  if ! id -nG "$USER" 2>/dev/null | grep -Eq '\b(dialout|uucp)\b'; then
-    warn "Your user is not in the 'dialout' (or 'uucp') serial port group."
-    info "For USB ESP32/ESP8266 flashing, run: sudo usermod -aG dialout \"$USER\"  (then log out & back in)"
+linux_manual_deps_cmd() {
+  if command -v apt-get >/dev/null 2>&1; then
+    echo "sudo apt install -y python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1"
+  elif command -v dnf >/dev/null 2>&1; then
+    echo "sudo dnf install -y python3-gobject gtk3 webkit2gtk4.1"
+  elif command -v pacman >/dev/null 2>&1; then
+    echo "sudo pacman -S --needed python-gobject gtk3 webkit2gtk-4.1"
+  elif command -v zypper >/dev/null 2>&1; then
+    echo "sudo zypper install -y python3-gobject typelib-1_0-Gtk-3_0 typelib-1_0-WebKit2-4_1"
+  else
+    echo "Install GTK 3, PyGObject (gi), and WebKit2GTK (4.1 or 4.0) using your distro package manager"
+  fi
+}
+
+run_as_root() {
+  if [[ "$(id -u)" -eq 0 ]]; then
+    "$@"
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo "$@"
+  else
+    return 1
+  fi
+}
+
+can_continue_root() {
+  [[ "$(id -u)" -eq 0 ]] || (command -v sudo >/dev/null 2>&1 && sudo -n true >/dev/null 2>&1)
+}
+
+linux_install_gui_deps() {
+  if [[ "$SKIP_DEPS" -eq 1 ]]; then
+    info "Skipping Linux GUI runtime dependency check (--skip-deps)."
+    return 0
+  fi
+
+  if linux_has_gui_deps; then
+    ok "GTK3 + WebKit2GTK runtime already installed."
+    return 0
+  fi
+
+  local manual_cmd
+  manual_cmd="$(linux_manual_deps_cmd)"
+
+  if [[ "$(id -u)" -ne 0 ]] && ! command -v sudo >/dev/null 2>&1; then
+    warn "GTK3 / WebKit2GTK runtime is missing and 'sudo' is unavailable."
+    info "Install manually with: ${manual_cmd}"
+    return 0
+  fi
+
+  info "Installing GTK3 + WebKit2GTK runtime required for the desktop window (sudo password may be requested)..."
+
+  if command -v apt-get >/dev/null 2>&1; then
+    local webkit_pkg="gir1.2-webkit2-4.1"
+    if command -v apt-cache >/dev/null 2>&1; then
+      if ! apt-cache show gir1.2-webkit2-4.1 >/dev/null 2>&1 && apt-cache show gir1.2-webkit2-4.0 >/dev/null 2>&1; then
+        webkit_pkg="gir1.2-webkit2-4.0"
+      fi
+    fi
+    run_as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y python3-gi python3-gi-cairo gir1.2-gtk-3.0 "$webkit_pkg" || true
+    if ! linux_has_gui_deps && [[ "$webkit_pkg" == "gir1.2-webkit2-4.1" ]] && can_continue_root; then
+      run_as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.0 || true
+    fi
+  elif command -v dnf >/dev/null 2>&1; then
+    run_as_root dnf install -y python3-gobject gtk3 webkit2gtk4.1 || true
+    if ! linux_has_gui_deps && can_continue_root; then
+      run_as_root dnf install -y python3-gobject gtk3 webkit2gtk4.0 || true
+    fi
+  elif command -v pacman >/dev/null 2>&1; then
+    run_as_root pacman -S --needed --noconfirm python-gobject gtk3 webkit2gtk-4.1 || true
+    if ! linux_has_gui_deps && can_continue_root; then
+      run_as_root pacman -S --needed --noconfirm python-gobject gtk3 webkit2gtk || true
+    fi
+  elif command -v zypper >/dev/null 2>&1; then
+    run_as_root zypper --non-interactive install python3-gobject typelib-1_0-Gtk-3_0 typelib-1_0-WebKit2-4_1 || true
+    if ! linux_has_gui_deps && can_continue_root; then
+      run_as_root zypper --non-interactive install python3-gobject typelib-1_0-Gtk-3_0 typelib-1_0-WebKit2-4_0 || true
+    fi
+  else
+    warn "Unrecognized Linux package manager; could not auto-install GTK3 / WebKit2GTK."
+    info "${manual_cmd}"
+    return 0
+  fi
+
+  if linux_has_gui_deps; then
+    ok "GTK3 + WebKit2GTK runtime installed."
+  else
+    warn "GTK3 / WebKit2GTK runtime still appears missing — continuing install."
+    info "Install manually with: ${manual_cmd}"
+  fi
+}
+
+linux_check_serial_group() {
+  local cur_user="${USER:-$(id -un 2>/dev/null || echo "")}"
+  if [[ -n "$cur_user" ]] && ! id -nG "$cur_user" 2>/dev/null | grep -E '\b(dialout|uucp)\b' >/dev/null; then
+    local serial_grp="dialout"
+    if command -v pacman >/dev/null 2>&1 && ! getent group dialout >/dev/null 2>&1; then
+      serial_grp="uucp"
+    fi
+    warn "Your user is not in the '${serial_grp}' serial port group."
+    info "For USB ESP32/ESP8266 flashing, run: sudo usermod -aG ${serial_grp} \"${cur_user}\"  (then log out & back in)"
+  fi
+}
+
+desktop_escape_exec() {
+  local p="$1"
+  p="${p//\\/\\\\}"
+  p="${p//\"/\\\"}"
+  p="${p//\$/\\\$}"
+  p="${p//\`/\\\`}"
+  printf '"%s"' "$p"
+}
+
+write_linux_uninstaller() {
+  mkdir -p "$DATA_DIR" "$(dirname "$UNINSTALL_BIN_LINK")"
+  cat > "$UNINSTALL_SCRIPT" <<'EOF'
+#!/usr/bin/env bash
+# Copyright (C) 2026 Ramanand Shirbhate — AirLift Studio
+# SPDX-License-Identifier: AGPL-3.0-or-later
+set -euo pipefail
+
+AUTO_YES=0
+PURGE_DATA=0
+
+for arg in "$@"; do
+  case "$arg" in
+    -y|--yes)     AUTO_YES=1 ;;
+    --purge-data) PURGE_DATA=1 ;;
+    -h|--help)
+      echo "Usage: airlift-uninstall [--yes] [--purge-data]"
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $arg" >&2
+      exit 1
+      ;;
+  esac
+done
+
+DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/AirLiftStudio"
+APP_DIR="${DATA_DIR}/app"
+SRC_DIR="${DATA_DIR}/src"
+BIN_LINK="${HOME}/.local/bin/airlift-studio"
+UNINSTALL_SCRIPT="${DATA_DIR}/uninstall.sh"
+UNINSTALL_BIN_LINK="${HOME}/.local/bin/airlift-uninstall"
+DESKTOP_APPS_DIR="${HOME}/.local/share/applications"
+DESKTOP_ENTRY="${DESKTOP_APPS_DIR}/airlift-studio.desktop"
+ICON_PATH="${HOME}/.local/share/icons/hicolor/scalable/apps/airlift-studio.svg"
+ICON_PNG_PATH="${HOME}/.local/share/icons/hicolor/256x256/apps/airlift-studio.png"
+USER_DESKTOP_DIR="$(xdg-user-dir DESKTOP 2>/dev/null || echo "${HOME}/Desktop")"
+[[ -z "$USER_DESKTOP_DIR" ]] && USER_DESKTOP_DIR="${HOME}/Desktop"
+
+if [[ "$AUTO_YES" -eq 0 && "$PURGE_DATA" -eq 0 ]]; then
+  printf "Keep your saved sketches/settings? [Y/n] "
+  if IFS= read -r reply; then
+    case "$reply" in
+      [nN]|[nN][oO]) PURGE_DATA=1 ;;
+      *) PURGE_DATA=0 ;;
+    esac
+  else
+    PURGE_DATA=0
+  fi
+fi
+
+if command -v pgrep >/dev/null 2>&1; then
+  if pgrep -x "AirLift_Studio" >/dev/null 2>&1 || pgrep -f "${APP_DIR}/AirLift_Studio" >/dev/null 2>&1; then
+    echo "[i] Stopping running AirLift Studio..."
+    if command -v pkill >/dev/null 2>&1; then
+      pkill -x "AirLift_Studio" >/dev/null 2>&1 || true
+      pkill -f "${APP_DIR}/AirLift_Studio" >/dev/null 2>&1 || true
+    fi
+    sleep 0.5
+  fi
+fi
+
+rm -rf "$APP_DIR" "$SRC_DIR"
+rm -f "$BIN_LINK" "$UNINSTALL_BIN_LINK" "$DESKTOP_ENTRY" "$ICON_PATH" "$ICON_PNG_PATH"
+
+for desktop_dir in "$USER_DESKTOP_DIR" "${HOME}/Desktop"; do
+  rm -f \
+    "${desktop_dir}/AirLift Studio.desktop" \
+    "${desktop_dir}/airlift-studio.desktop" \
+    "${desktop_dir}/airlift studio.desktop" \
+    "${desktop_dir}/AirLift_Studio.desktop"
+done
+
+if command -v update-desktop-database >/dev/null 2>&1 && [[ -d "$DESKTOP_APPS_DIR" ]]; then
+  update-desktop-database "$DESKTOP_APPS_DIR" >/dev/null 2>&1 || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1 && [[ -d "${HOME}/.local/share/icons/hicolor" ]]; then
+  gtk-update-icon-cache -f -t "${HOME}/.local/share/icons/hicolor" >/dev/null 2>&1 || true
+fi
+
+if [[ "$PURGE_DATA" -eq 1 ]]; then
+  case "$DATA_DIR" in
+    */AirLiftStudio)
+      rm -rf "$DATA_DIR"
+      echo "[OK] Removed AirLift Studio and all saved user data at ${DATA_DIR}."
+      ;;
+    *)
+      rm -f "$UNINSTALL_SCRIPT"
+      echo "[!] Refused unsafe DATA_DIR deletion: ${DATA_DIR}" >&2
+      exit 1
+      ;;
+  esac
+else
+  rm -f "$UNINSTALL_SCRIPT"
+  echo "[OK] AirLift Studio removed. Saved sketches and settings kept in ${DATA_DIR}."
+fi
+EOF
+  chmod +x "$UNINSTALL_SCRIPT"
+  ln -sf "$UNINSTALL_SCRIPT" "$UNINSTALL_BIN_LINK"
+}
+
+linux_remove_artifacts() {
+  rm -rf "$APP_DIR" "$SRC_DIR"
+  rm -f "$BIN_LINK" "$UNINSTALL_BIN_LINK" "$UNINSTALL_SCRIPT" "$DESKTOP_ENTRY" "$ICON_PATH" "$ICON_PNG_PATH"
+  local desktop_dir
+  for desktop_dir in "$USER_DESKTOP_DIR" "${HOME}/Desktop"; do
+    rm -f \
+      "${desktop_dir}/AirLift Studio.desktop" \
+      "${desktop_dir}/airlift-studio.desktop" \
+      "${desktop_dir}/airlift studio.desktop" \
+      "${desktop_dir}/AirLift_Studio.desktop"
+  done
+  if command -v update-desktop-database >/dev/null 2>&1 && [[ -d "$DESKTOP_APPS_DIR" ]]; then
+    update-desktop-database "$DESKTOP_APPS_DIR" >/dev/null 2>&1 || true
+  fi
+  if command -v gtk-update-icon-cache >/dev/null 2>&1 && [[ -d "${HOME}/.local/share/icons/hicolor" ]]; then
+    gtk-update-icon-cache -f -t "${HOME}/.local/share/icons/hicolor" >/dev/null 2>&1 || true
+  fi
+}
+
+launch_installed_app() {
+  info "Launching AirLift Studio..."
+  if [[ "$OS_KIND" == "macos" ]]; then
+    open -a "$MAC_APP_BUNDLE" >/dev/null 2>&1 || true
+    return 0
+  fi
+
+  local launch_pid=""
+  nohup "$INSTALLED_BIN" >/dev/null 2>&1 &
+  launch_pid=$!
+  sleep 2
+  if ! kill -0 "$launch_pid" >/dev/null 2>&1; then
+    warn "AirLift Studio exited shortly after launch."
+    local startup_log="${DATA_DIR}/startup.log"
+    if [[ -s "$startup_log" ]]; then
+      info "Last lines of ${startup_log}:"
+      tail -n 20 "$startup_log" >&2 || true
+    fi
+    if ! linux_has_gui_deps; then
+      warn "GTK3 / WebKit2GTK runtime appears missing."
+      info "Install it with: $(linux_manual_deps_cmd)"
+    fi
+  else
+    ok "AirLift Studio is running."
   fi
 }
 
@@ -427,7 +705,7 @@ if [[ "$UNINSTALL" -eq 1 ]]; then
 
   step 2 3 "Removing application files and shortcuts..."
   if [[ "$OS_KIND" == "linux" ]]; then
-    rm -rf "$APP_DIR" "$SRC_DIR" "$BIN_LINK" "$DESKTOP_ENTRY" "$DESKTOP_SHORTCUT" "$ICON_PATH" "$ICON_PNG_PATH"
+    linux_remove_artifacts
   else
     rm -rf "/Applications/AirLift Studio.app" "${HOME}/Applications/AirLift Studio.app" "$MAC_DESKTOP_ALIAS" "$SRC_DIR"
   fi
@@ -435,8 +713,16 @@ if [[ "$UNINSTALL" -eq 1 ]]; then
 
   step 3 3 "User data cleanup..."
   if [[ "$PURGE_DATA" -eq 1 ]]; then
-    rm -rf "$DATA_DIR"
-    ok "Deleted all user data at $DATA_DIR"
+    case "$DATA_DIR" in
+      */AirLiftStudio)
+        rm -rf "$DATA_DIR"
+        ok "Deleted all user data at $DATA_DIR"
+        ;;
+      *)
+        fail "Refused unsafe DATA_DIR deletion: $DATA_DIR"
+        exit 1
+        ;;
+    esac
   else
     ok "Preserved user data (airlift_db.json, airlift_prefs.json, secrets.json) in $DATA_DIR"
     info "Tip: Pass --purge-data to also delete saved devices and settings."
@@ -451,17 +737,20 @@ fi
 # =====================================================================
 INSTALLED_BIN=""
 
-step 1 4 "Preparing environment & stopping running instances..."
+step 1 4 "Preparing environment & checking runtime prerequisites..."
 stop_running
 mkdir -p "$DATA_DIR"
 ok "Data directory: $DATA_DIR"
+if [[ "$OS_KIND" == "linux" ]]; then
+  linux_install_gui_deps
+fi
 
 step 2 4 "Fetching AirLift Studio..."
 if [[ "$FROM_SOURCE" -eq 1 ]] || ! install_from_prebuilt; then
   install_from_source
 fi
 
-step 3 4 "Creating application launcher & desktop shortcut..."
+step 3 4 "Creating application launcher, desktop shortcut & local uninstaller..."
 if [[ "$OS_KIND" == "linux" ]]; then
   mkdir -p "$DESKTOP_APPS_DIR" "$USER_DESKTOP_DIR"
   ICON_FIELD="airlift-studio"
@@ -489,12 +778,13 @@ if [[ "$OS_KIND" == "linux" ]]; then
     ICON_FIELD="applications-development"
   fi
 
+  EXEC_ESCAPED="$(desktop_escape_exec "$INSTALLED_BIN")"
   cat > "$DESKTOP_ENTRY" <<EOF
 [Desktop Entry]
 Type=Application
 Name=AirLift Studio
 Comment=ESP32 & ESP8266 OTA IDE and Fleet Manager
-Exec="${INSTALLED_BIN}"
+Exec=${EXEC_ESCAPED}
 Icon=${ICON_FIELD}
 Terminal=false
 Categories=Development;IDE;Electronics;
@@ -503,10 +793,17 @@ EOF
   chmod +x "$DESKTOP_ENTRY"
   cp -f "$DESKTOP_ENTRY" "$DESKTOP_SHORTCUT"
   chmod +x "$DESKTOP_SHORTCUT"
-  gio set "$DESKTOP_SHORTCUT" metadata::trusted true 2>/dev/null || true
+  if command -v gio >/dev/null 2>&1; then
+    gio set "$DESKTOP_SHORTCUT" metadata::trusted true >/dev/null 2>&1 || true
+  fi
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database "$DESKTOP_APPS_DIR" >/dev/null 2>&1 || true
+  fi
+  write_linux_uninstaller
   ok "App menu entry: $DESKTOP_ENTRY"
   ok "Desktop shortcut: $DESKTOP_SHORTCUT"
-  linux_check_prereqs
+  ok "Offline uninstaller: $UNINSTALL_BIN_LINK"
+  linux_check_serial_group
 else
   # Best-effort Finder alias on macOS Desktop
   if [[ -d "$MAC_APP_BUNDLE" ]]; then
@@ -521,13 +818,11 @@ printf "${C_GREEN}   AirLift Studio installed successfully!            ${C_RESET
 printf "${C_GREEN}=====================================================${C_RESET}\n"
 printf "  ${C_DIM}Installed at :${C_RESET} %s\n" "$INSTALLED_BIN"
 printf "  ${C_DIM}User Data    :${C_RESET} %s\n" "$DATA_DIR"
+if [[ "$OS_KIND" == "linux" ]]; then
+  printf "  ${C_DIM}Uninstall    :${C_RESET} %s\n" "airlift-uninstall"
+fi
 echo ""
 
 if [[ "$NO_LAUNCH" -eq 0 ]]; then
-  info "Launching AirLift Studio..."
-  if [[ "$OS_KIND" == "macos" ]]; then
-    open -a "$MAC_APP_BUNDLE" >/dev/null 2>&1 || true
-  else
-    nohup "$INSTALLED_BIN" >/dev/null 2>&1 &
-  fi
+  launch_installed_app
 fi

@@ -152,6 +152,11 @@
                 <td><code>-NoLaunch</code></td>
                 <td><code>--no-launch</code></td>
               </tr>
+              <tr>
+                <td>Skip Linux package check</td>
+                <td>&mdash;</td>
+                <td><code>--skip-deps</code></td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -172,7 +177,7 @@
 
         <div class="code-block">
           <div class="code-block-bar">
-            <span>macOS / Linux example (with flag)</span>
+            <span>Linux offline uninstall &middot; macOS / Linux online uninstall</span>
             <span class="copy-wrap">
               <button type="button" class="copy-btn" command="--copy" commandfor="cmd-nix-uninst" aria-label="Copy macOS and Linux uninstall command">
                 <svg class="icon-copy" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
@@ -182,13 +187,18 @@
               <span class="copy-tip" role="status"></span>
             </span>
           </div>
-          <pre><code id="cmd-nix-uninst">curl -fsSL https://raw.githubusercontent.com/Ramanand-Shirbhate/AirLift-Studio/main/install.sh | bash -s -- --uninstall</code></pre>
+          <pre><code id="cmd-nix-uninst"># Linux (offline — installed at ~/.local/bin/airlift-uninstall; add --yes or --purge-data)
+airlift-uninstall
+
+# macOS / Linux (one-liner)
+curl -fsSL https://raw.githubusercontent.com/Ramanand-Shirbhate/AirLift-Studio/main/install.sh | bash -s -- --uninstall</code></pre>
         </div>
 
         <h3>Linux Serial &amp; WebKitGTK Prerequisites</h3>
+        <p>On Linux, <code>install.sh</code> automatically detects and installs GTK3 and WebKit2GTK when missing on Ubuntu/Debian, Fedora/Nobara, Arch, and openSUSE (pass <code>--skip-deps</code> to skip). Manual commands if needed:</p>
         <div class="code-block">
           <div class="code-block-bar">
-            <span>Ubuntu / Debian &middot; Fedora &middot; Arch</span>
+            <span>Ubuntu / Debian &middot; Fedora / Nobara &middot; Arch &middot; openSUSE</span>
             <span class="copy-wrap">
               <button type="button" class="copy-btn" command="--copy" commandfor="cmd-lin-deps" aria-label="Copy Linux serial group command">
                 <svg class="icon-copy" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
@@ -201,10 +211,11 @@
           <pre><code id="cmd-lin-deps"># Serial port access (use 'uucp' instead of 'dialout' on Arch; re-login after)
 sudo usermod -aG dialout "$USER"
 
-# WebKitGTK desktop window runtime (pick your distro):
-sudo apt install python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1     # Debian / Ubuntu
-sudo dnf install python3-gobject gtk3 webkit2gtk4.1               # Fedora
-sudo pacman -S python-gobject gtk3 webkit2gtk-4.1                 # Arch</code></pre>
+# WebKitGTK desktop window runtime (auto-installed by install.sh; pick your distro if manual):
+sudo apt install -y python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1     # Debian / Ubuntu
+sudo dnf install -y python3-gobject gtk3 webkit2gtk4.1                                 # Fedora / Nobara
+sudo pacman -S --needed python-gobject gtk3 webkit2gtk-4.1                             # Arch
+sudo zypper install -y python3-gobject typelib-1_0-Gtk-3_0 typelib-1_0-WebKit2-4_1     # openSUSE</code></pre>
         </div>
         <p><strong>Windows USB drivers:</strong> For initial USB provisioning only, ensure Silicon Labs <strong>CP210x</strong> or WCH <strong>CH340</strong> serial drivers are installed if your board does not appear under COM ports.</p>
       </section>

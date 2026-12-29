@@ -2,15 +2,18 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """AirLift Studio — Desktop IDE & ESP32/ESP8266 OTA Fleet Manager entry point."""
 import os
+import shutil
 import socket
+import subprocess
 import sys
 import threading
 import time
+import traceback
 
 from flask import Flask
 
 # Importing backend.config first ensures HiddenPopen patch & DATA_DIR exist before any subprocess runs
-from backend.config import APP_DIR, APP_PORT, WEBVIEW_DATA_DIR, resource_path
+from backend.config import APP_DIR, APP_PORT, DATA_DIR, WEBVIEW_DATA_DIR, resource_path
 from backend.cloud import background_cloud_collab_loop
 from backend.desktop_api import DesktopApi, _win32_rect_is_visible
 from backend.network_lan import lan_monitor_thread, udp_beacon_listener
@@ -39,9 +42,129 @@ def create_app() -> Flask:
 app = create_app()
 
 
-def main():
-    import webview
+def _linux_webkit_missing() -> bool:
+    """Returns True on Linux when PyGObject/GTK3/WebKit2GTK runtime cannot be loaded."""
+    if not sys.platform.startswith("linux"):
+        return False
+    try:
+        import gi
+        gi.require_version("Gtk", "3.0")
+        for ver in ("4.1", "4.0"):
+            try:
+                gi.require_version("WebKit2", ver)
+                from gi.repository import Gtk, WebKit2  # noqa: F401
+                return False
+            except (ImportError, ValueError):
+                continue
+        return True
+    except Exception:
+        return True
 
+
+def _linux_distro_install_cmd() -> str:
+    """Returns the distro-specific command to install GTK3 + WebKit2GTK on Linux."""
+    os_ids = ""
+    try:
+        with open("/etc/os-release", "r", encoding="utf-8") as f:
+            os_ids = f.read().lower()
+    except OSError:
+        pass
+
+    if shutil.which("apt-get") or any(k in os_ids for k in ("ubuntu", "debian", "linuxmint", "pop")):
+        return "sudo apt install -y python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1"
+    if shutil.which("dnf") or any(k in os_ids for k in ("fedora", "nobara", "rhel", "centos", "rocky", "alma")):
+        return "sudo dnf install -y python3-gobject gtk3 webkit2gtk4.1"
+    if shutil.which("pacman") or any(k in os_ids for k in ("arch", "manjaro", "endeavouros")):
+        return "sudo pacman -S --needed python-gobject gtk3 webkit2gtk-4.1"
+    if shutil.which("zypper") or "suse" in os_ids:
+        return "sudo zypper install -y python3-gobject typelib-1_0-Gtk-3_0 typelib-1_0-WebKit2-4_1"
+    return "Install python3-gi / python3-gobject, GTK 3, and WebKit2GTK (4.1 or 4.0) for your distribution."
+
+
+def _write_startup_log(hint: str = "") -> str:
+    """Writes startup traceback & environment details to DATA_DIR/startup.log on failure."""
+    log_path = os.path.join(DATA_DIR, "startup.log")
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        with open(log_path, "w", encoding="utf-8") as f:
+            f.write(f"AirLift Studio startup failure ({time.strftime('%Y-%m-%d %H:%M:%S')})\n")
+            f.write(f"Platform: {sys.platform} | Python: {sys.version.splitlines()[0]}\n")
+            f.write(
+                f"DISPLAY={os.environ.get('DISPLAY', '')!r} "
+                f"WAYLAND_DISPLAY={os.environ.get('WAYLAND_DISPLAY', '')!r} "
+                f"XDG_SESSION_TYPE={os.environ.get('XDG_SESSION_TYPE', '')!r} "
+                f"WEBKIT_DISABLE_DMABUF_RENDERER={os.environ.get('WEBKIT_DISABLE_DMABUF_RENDERER', '')!r}\n"
+            )
+            if hint:
+                f.write(f"\nHint: {hint}\n")
+            f.write("\n" + traceback.format_exc())
+        return log_path
+    except Exception:
+        return ""
+
+
+def _show_linux_startup_error_dialog(message: str) -> None:
+    """Shows a lightweight desktop error dialog on Linux when a GUI display is active."""
+    if not sys.platform.startswith("linux"):
+        return
+    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        return
+    try:
+        zenity = shutil.which("zenity")
+        if zenity:
+            subprocess.run(
+                [zenity, "--error", "--title=AirLift Studio Startup Error", "--width=480", f"--text={message}"],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=60,
+            )
+            return
+        notify = shutil.which("notify-send")
+        if notify:
+            subprocess.run(
+                [notify, "-u", "critical", "AirLift Studio Startup Error", message],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=10,
+            )
+    except Exception:
+        pass
+
+
+def _report_linux_startup_failure(exc: BaseException) -> None:
+    """Logs, prints, and surfaces a visible desktop alert when Linux GUI startup fails."""
+    if _linux_webkit_missing():
+        install_cmd = _linux_distro_install_cmd()
+        hint = f"Missing GTK3 / WebKit2GTK runtime. Install it with:\n{install_cmd}"
+        dialog_msg = (
+            "AirLift Studio could not start because the GTK3 / WebKit2GTK runtime is missing.\n\n"
+            f"Run this command in your terminal, then relaunch:\n{install_cmd}"
+        )
+    elif not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        hint = "No graphical display server detected (DISPLAY and WAYLAND_DISPLAY are unset)."
+        dialog_msg = hint
+    else:
+        hint = f"Desktop webview failed to initialize: {exc}"
+        dialog_msg = f"AirLift Studio failed to start:\n{exc}"
+
+    log_path = _write_startup_log(hint)
+    if log_path:
+        dialog_msg += f"\n\nLog saved to:\n{log_path}"
+
+    try:
+        sys.stderr.write(f"\n[AirLift Studio] Startup failed: {exc}\n{hint}\n")
+        if log_path:
+            sys.stderr.write(f"Details saved to: {log_path}\n")
+        sys.stderr.flush()
+    except Exception:
+        pass
+
+    _show_linux_startup_error_dialog(dialog_msg)
+
+
+def main():
     if sys.stdout is None:
         sys.stdout = open(os.devnull, "w")
     if sys.stderr is None:
@@ -108,95 +231,114 @@ def main():
         win_kwargs["x"] = win_x
         win_kwargs["y"] = win_y
 
-    win = webview.create_window(**win_kwargs)
-    desktop_api.set_window(win)
-    state.MAIN_WINDOW = win
-
-    def _persist_window_bounds():
-        try:
-            b = desktop_api.get_window_bounds()
-            if b:
-                prefs.update({"window_bounds": b})
-        except Exception:
-            pass
-        try:
-            stop_active_wan_session()
-        except Exception:
-            pass
-
     try:
-        win.events.closing += _persist_window_bounds
-    except Exception:
-        pass
+        import webview
 
-    # Windows native title-bar & taskbar icon (exact DPI sizes) + dark mode title bar default
-    if is_win:
-        def _apply_win32_icon_and_theme():
+        win = webview.create_window(**win_kwargs)
+        desktop_api.set_window(win)
+        state.MAIN_WINDOW = win
+
+        def _persist_window_bounds():
             try:
-                import ctypes
-                user32 = ctypes.windll.user32
-                hwnd = None
-                for _ in range(30):
-                    hwnd = user32.FindWindowW(None, "AirLift Studio")
-                    if hwnd:
-                        break
-                    time.sleep(0.1)
-                if not hwnd:
-                    return
-
-                if os.path.isfile(ico_path):
-                    IMAGE_ICON = 1
-                    LR_LOADFROMFILE = 0x0010
-                    WM_SETICON = 0x0080
-                    ICON_SMALL = 0
-                    ICON_BIG = 1
-                    SM_CXICON = 11
-                    SM_CYICON = 12
-                    SM_CXSMICON = 49
-                    SM_CYSMICON = 50
-                    cx_sm = max(16, user32.GetSystemMetrics(SM_CXSMICON) or 16)
-                    cy_sm = max(16, user32.GetSystemMetrics(SM_CYSMICON) or 16)
-                    cx_lg = max(32, user32.GetSystemMetrics(SM_CXICON) or 32)
-                    cy_lg = max(32, user32.GetSystemMetrics(SM_CYICON) or 32)
-                    hicon_sm = user32.LoadImageW(None, ico_path, IMAGE_ICON, cx_sm, cy_sm, LR_LOADFROMFILE)
-                    hicon_lg = user32.LoadImageW(None, ico_path, IMAGE_ICON, cx_lg, cy_lg, LR_LOADFROMFILE)
-                    if hicon_sm:
-                        user32.SendMessageW(hwnd, WM_SETICON, ICON_SMALL, hicon_sm)
-                    if hicon_lg:
-                        user32.SendMessageW(hwnd, WM_SETICON, ICON_BIG, hicon_lg)
-
-                desktop_api.set_native_theme(True)
-                if start_maximized:
-                    win.maximize()
+                b = desktop_api.get_window_bounds()
+                if b:
+                    prefs.update({"window_bounds": b})
+            except Exception:
+                pass
+            try:
+                stop_active_wan_session()
             except Exception:
                 pass
 
         try:
-            win.events.shown += lambda: threading.Thread(target=_apply_win32_icon_and_theme, daemon=True).start()
-        except Exception:
-            threading.Thread(target=_apply_win32_icon_and_theme, daemon=True).start()
-    elif start_maximized:
-        try:
-            win.events.shown += lambda: win.maximize()
+            win.events.closing += _persist_window_bounds
         except Exception:
             pass
 
-    start_kwargs = {"debug": False}
-    try:
-        import inspect
-        _params = inspect.signature(webview.start).parameters
-        if "private_mode" in _params:
-            start_kwargs["private_mode"] = False
-        if "storage_path" in _params:
-            os.makedirs(WEBVIEW_DATA_DIR, exist_ok=True)
-            start_kwargs["storage_path"] = WEBVIEW_DATA_DIR
-        if "icon" in _params and os.path.isfile(ico_path):
-            start_kwargs["icon"] = ico_path
-    except Exception:
-        pass
+        # Windows native title-bar & taskbar icon (exact DPI sizes) + dark mode title bar default
+        if is_win:
+            def _apply_win32_icon_and_theme():
+                try:
+                    import ctypes
+                    user32 = ctypes.windll.user32
+                    hwnd = None
+                    for _ in range(30):
+                        hwnd = user32.FindWindowW(None, "AirLift Studio")
+                        if hwnd:
+                            break
+                        time.sleep(0.1)
+                    if not hwnd:
+                        return
 
-    try:
-        webview.start(**start_kwargs)
+                    if os.path.isfile(ico_path):
+                        IMAGE_ICON = 1
+                        LR_LOADFROMFILE = 0x0010
+                        WM_SETICON = 0x0080
+                        ICON_SMALL = 0
+                        ICON_BIG = 1
+                        SM_CXICON = 11
+                        SM_CYICON = 12
+                        SM_CXSMICON = 49
+                        SM_CYSMICON = 50
+                        cx_sm = max(16, user32.GetSystemMetrics(SM_CXSMICON) or 16)
+                        cy_sm = max(16, user32.GetSystemMetrics(SM_CYSMICON) or 16)
+                        cx_lg = max(32, user32.GetSystemMetrics(SM_CXICON) or 32)
+                        cy_lg = max(32, user32.GetSystemMetrics(SM_CYICON) or 32)
+                        hicon_sm = user32.LoadImageW(None, ico_path, IMAGE_ICON, cx_sm, cy_sm, LR_LOADFROMFILE)
+                        hicon_lg = user32.LoadImageW(None, ico_path, IMAGE_ICON, cx_lg, cy_lg, LR_LOADFROMFILE)
+                        if hicon_sm:
+                            user32.SendMessageW(hwnd, WM_SETICON, ICON_SMALL, hicon_sm)
+                        if hicon_lg:
+                            user32.SendMessageW(hwnd, WM_SETICON, ICON_BIG, hicon_lg)
+
+                    desktop_api.set_native_theme(True)
+                    if start_maximized:
+                        win.maximize()
+                except Exception:
+                    pass
+
+            try:
+                win.events.shown += lambda: threading.Thread(target=_apply_win32_icon_and_theme, daemon=True).start()
+            except Exception:
+                threading.Thread(target=_apply_win32_icon_and_theme, daemon=True).start()
+        elif start_maximized:
+            try:
+                win.events.shown += lambda: win.maximize()
+            except Exception:
+                pass
+
+        start_kwargs = {"debug": False}
+        try:
+            import inspect
+            _params = inspect.signature(webview.start).parameters
+            if "private_mode" in _params:
+                start_kwargs["private_mode"] = False
+            if "storage_path" in _params:
+                os.makedirs(WEBVIEW_DATA_DIR, exist_ok=True)
+                start_kwargs["storage_path"] = WEBVIEW_DATA_DIR
+            if "icon" in _params and os.path.isfile(ico_path):
+                start_kwargs["icon"] = ico_path
+        except Exception:
+            pass
+
+        try:
+            webview.start(**start_kwargs)
+        except Exception as first_exc:
+            if (
+                sys.platform.startswith("linux")
+                and not os.environ.get("WEBKIT_DISABLE_DMABUF_RENDERER")
+                and not _linux_webkit_missing()
+            ):
+                # Retry once without DMABUF only after a runtime WebKit failure (keep default fast/intact)
+                os.environ["WEBKIT_DISABLE_DMABUF_RENDERER"] = "1"
+                webview.start(**start_kwargs)
+            else:
+                raise first_exc
+    except Exception as exc:
+        if sys.platform.startswith("linux"):
+            _report_linux_startup_failure(exc)
+            raise SystemExit(1) from exc
+        raise
     finally:
         try:
             stop_active_wan_session()

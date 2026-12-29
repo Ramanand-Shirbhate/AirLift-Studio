@@ -62,6 +62,11 @@ Downloads the latest published release and verifies `SHA256SUMS.txt` (or builds 
 
 ### Uninstall (Keeps User Data by Default)
 
+- **Linux (Offline):**
+  ```bash
+  airlift-uninstall
+  ```
+  *(Installed automatically at `~/.local/bin/airlift-uninstall`; supports `--yes` and `--purge-data`.)*
 - **Windows (PowerShell):**
   ```powershell
   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/Ramanand-Shirbhate/AirLift-Studio/main/install.ps1))) -Uninstall
@@ -73,19 +78,21 @@ Downloads the latest published release and verifies `SHA256SUMS.txt` (or builds 
   ```
   *(Pass `--purge-data` to also delete `$XDG_DATA_HOME/AirLiftStudio` or `~/Library/Application Support/AirLiftStudio`.)*
 
-Add `-NoLaunch` (PowerShell) or `--no-launch` (Bash) to skip launching immediately after install.
+Add `-NoLaunch` (PowerShell) or `--no-launch` (Bash) to skip launching immediately after install, or `--skip-deps` on Linux to skip automatic system package checks.
 
 ### Linux One-Time Prerequisites
 
+- **WebKitGTK runtime (auto-installed by `install.sh` when missing):**
+  `install.sh` detects and installs GTK3 + WebKit2GTK automatically on **Ubuntu / Debian / Mint / Pop!_OS**, **Fedora / Nobara**, **Arch**, and **openSUSE** (only prompting for `sudo` if missing; pass `--skip-deps` to skip). Manual commands if needed:
+  - Debian / Ubuntu: `sudo apt install -y python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1`
+  - Fedora / Nobara: `sudo dnf install -y python3-gobject gtk3 webkit2gtk4.1`
+  - Arch: `sudo pacman -S --needed python-gobject gtk3 webkit2gtk-4.1`
+  - openSUSE: `sudo zypper install -y python3-gobject typelib-1_0-Gtk-3_0 typelib-1_0-WebKit2-4_1`
 - **Serial port access (for USB provisioning):**
   ```bash
   sudo usermod -aG dialout "$USER"   # Use 'uucp' instead of 'dialout' on Arch
   ```
   Log out and back in for the group change to take effect.
-- **WebKitGTK runtime (for the desktop window):**
-  - Debian / Ubuntu: `sudo apt install python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1`
-  - Fedora: `sudo dnf install python3-gobject gtk3 webkit2gtk4.1`
-  - Arch: `sudo pacman -S python-gobject gtk3 webkit2gtk-4.1`
 
 ### GUI Setup Wizard (Source Installs)
 
