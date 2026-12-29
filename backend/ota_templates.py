@@ -2190,13 +2190,13 @@ SETUP_HTML = r'''<!DOCTYPE html>
     </style>
 </head>
 <body class="font-sans antialiased flex flex-col bg-ardBg text-ardTextMain">
-    <div class="flex flex-col h-full w-full p-6 justify-between box-border">
-        <!-- Brand Header -->
-        <div class="flex items-center gap-3.5 pb-4 border-b border-ardBorder flex-shrink-0">
+    <div class="flex flex-col h-full w-full px-6 py-5 justify-between box-border">
+        <!-- Horizontal Brand Header -->
+        <div class="flex items-center gap-4 pb-3.5 border-b border-ardBorder flex-shrink-0">
             <img src="/static/icons/airlift.svg" alt="AirLift Studio" class="w-[52px] h-[52px] flex-shrink-0 drop-shadow-md">
             <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2">
-                    <h1 class="text-[22px] font-bold tracking-tight leading-tight text-white">
+                <div class="flex items-center gap-2.5">
+                    <h1 class="text-[23px] font-bold tracking-tight leading-tight text-white">
                         <span class="text-ardTeal">AirLift</span> Studio
                     </h1>
                     <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-[#122b2e] text-ardTeal border border-[#1f5a5c]">v{{ app_version|default('2.0.3') }}</span>
@@ -2206,8 +2206,8 @@ SETUP_HTML = r'''<!DOCTYPE html>
         </div>
 
         <!-- Progress + Status -->
-        <div class="pt-4 pb-3 flex-shrink-0">
-            <div class="flex items-center gap-2.5 mb-2.5">
+        <div class="pt-3.5 pb-2.5 flex-shrink-0">
+            <div class="flex items-center gap-2.5 mb-2">
                 <div class="loader flex-shrink-0" id="spinner"></div>
                 <div id="status-text" class="font-medium text-white text-[13px] flex-1 truncate">Initializing...</div>
                 <span id="pct-text" class="text-xs font-mono font-semibold text-ardTeal tabular-nums flex-shrink-0">0%</span>
@@ -2217,16 +2217,16 @@ SETUP_HTML = r'''<!DOCTYPE html>
             </div>
         </div>
 
-        <!-- Compact Log Console -->
+        <!-- Wide Compact Log Console -->
         <div class="flex flex-col flex-1 min-h-0">
-            <div class="flex items-center justify-between px-3 py-1.5 bg-ardPanel border border-b-0 border-ardBorder rounded-t-lg flex-shrink-0">
+            <div class="flex items-center justify-between px-3 py-1 bg-ardPanel border border-b-0 border-ardBorder rounded-t-lg flex-shrink-0">
                 <span class="text-[10px] font-mono font-semibold tracking-wider text-ardTextMuted">SETUP LOG</span>
             </div>
-            <div id="logs" class="w-full bg-ardLog border border-ardBorder rounded-b-lg p-3 font-mono text-[11px] leading-relaxed text-ardTextMuted overflow-y-auto whitespace-pre-wrap" style="height: 170px; max-height: 170px;">Starting checks...</div>
+            <div id="logs" class="w-full bg-ardLog border border-ardBorder rounded-b-lg p-2.5 font-mono text-[11px] leading-relaxed text-ardTextMuted overflow-y-auto whitespace-pre-wrap" style="height: 140px; max-height: 140px;">Starting checks...</div>
         </div>
 
         <!-- Error Retry Action -->
-        <div id="retry-row" class="hidden w-full pt-3.5 items-center justify-end gap-3 flex-shrink-0">
+        <div id="retry-row" class="hidden w-full pt-3 items-center justify-end gap-3 flex-shrink-0">
             <button type="button" id="retry-btn" onclick="retrySetup()" class="px-5 h-[40px] rounded-full bg-ardTeal hover:bg-[#00c8ca] text-[#0b1417] text-[13px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-2 disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap">
                 <i class="ph-bold ph-arrows-clockwise text-sm"></i>
                 <span>Retry Setup</span>

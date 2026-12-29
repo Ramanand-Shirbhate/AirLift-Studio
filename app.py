@@ -301,23 +301,22 @@ def main():
     window_mode["in_setup"] = needs_setup
 
     if needs_setup:
-        # Compact centered floating installer window during first-run toolchain setup
-        win_w, win_h = 560, 520
-        win_min = (500, 460)
+        # Compact centered horizontal floating installer window during first-run toolchain setup
+        win_w, win_h = 700, 440
+        win_min = (640, 400)
         win_x, win_y = _center_window_xy(win_w, win_h, is_lin, is_win)
         start_maximized = False
     else:
-        # Restore saved IDE window geometry safely (fallback to 1280x820 if off-screen / unplugged monitor)
+        # Always open the main IDE maximized (with 1280x820 restore bounds)
         win_w, win_h = 1280, 820
         win_min = (960, 620)
         win_x, win_y = None, None
-        start_maximized = False
+        start_maximized = True
         if isinstance(saved_bounds, dict):
             sw = max(960, int(saved_bounds.get("width") or 1280))
             sh = max(620, int(saved_bounds.get("height") or 820))
             sx = saved_bounds.get("x")
             sy = saved_bounds.get("y")
-            start_maximized = bool(saved_bounds.get("maximized", False))
             win_w, win_h = sw, sh
             if sx is not None and sy is not None:
                 if not is_win or _win32_rect_is_visible(sx, sy, sw, sh):
@@ -334,6 +333,7 @@ def main():
         "min_size": win_min,
         "background_color": "#14161b",
         "frameless": False,
+        "maximized": start_maximized,
         "confirm_close": False,
         "resizable": True,
         "zoomable": False,
@@ -387,7 +387,7 @@ def main():
             "bounds": dict(saved_bounds) if isinstance(saved_bounds, dict) else {
                 "width": 1280,
                 "height": 820,
-                "maximized": False,
+                "maximized": True,
             }
         }
 

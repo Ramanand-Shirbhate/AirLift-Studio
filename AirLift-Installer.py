@@ -875,19 +875,20 @@ def run_gui_mode(initial_mode=None):
     if _header_logo_img is not None:
         root._airlift_header_logo = _header_logo_img
 
-    # Compact centered floating window (580x520, DPI-aware, never maximized)
+    # Compact centered horizontal landscape floating window (720x440, DPI-aware, never maximized)
     try:
         dpi_scale = max(1.0, root.winfo_fpixels("1i") / 96.0)
     except Exception:
         dpi_scale = 1.0
     sw = root.winfo_screenwidth()
     sh = root.winfo_screenheight()
-    W = min(int(580 * dpi_scale), max(460, sw - 40))
-    H = min(int(520 * dpi_scale), max(440, sh - 60))
+    W = min(int(720 * dpi_scale), max(680, sw - 40))
+    H = min(int(440 * dpi_scale), max(420, sh - 60))
+    root.minsize(min(int(680 * dpi_scale), sw - 40), min(int(420 * dpi_scale), sh - 60))
     root.resizable(False, False)
     root.update_idletasks()
     sx = max(0, (sw - W) // 2)
-    sy = max(0, (sh - H) // 2 - 16)
+    sy = max(0, (sh - H) // 2 - 12)
     root.geometry(f"{W}x{H}+{sx}+{sy}")
 
     style = ttk.Style(root)
@@ -1066,7 +1067,7 @@ def run_gui_mode(initial_mode=None):
     root._run_privileged_command = run_privileged_command
 
     # --- Persistent Top Brand Header ---
-    header = tk.Frame(root, bg=BG_CARD, padx=22, pady=15)
+    header = tk.Frame(root, bg=BG_CARD, padx=22, pady=12)
     header.pack(side="top", fill="x")
     tk.Frame(root, bg=BORDER, height=1).pack(side="top", fill="x")
 
@@ -1104,7 +1105,7 @@ def run_gui_mode(initial_mode=None):
     footer.pack(side="bottom", fill="x")
     tk.Frame(root, bg=BORDER, height=1).pack(side="bottom", fill="x")
 
-    footer_inner = tk.Frame(footer, bg=BG_FOOTER, padx=20, pady=12)
+    footer_inner = tk.Frame(footer, bg=BG_FOOTER, padx=22, pady=10)
     footer_inner.pack(fill="x")
 
     footer_left = tk.Label(
@@ -1119,7 +1120,7 @@ def run_gui_mode(initial_mode=None):
     footer_btns = tk.Frame(footer_inner, bg=BG_FOOTER)
     footer_btns.pack(side="right")
 
-    content_host = tk.Frame(root, bg=BG_WIN, padx=22, pady=16)
+    content_host = tk.Frame(root, bg=BG_WIN, padx=22, pady=12)
     content_host.pack(side="top", fill="both", expand=True)
 
     def mk_footer_btn(parent, text, cmd, primary=False, danger=False, width=10):
@@ -1157,8 +1158,8 @@ def run_gui_mode(initial_mode=None):
 
     def make_mode_row(parent, title, desc, mode_key, accent=TEAL, soft=TEAL_SOFT, border_hi=TEAL, recommended=False):
         card = tk.Frame(parent, bg=BG_CARD, highlightbackground=BORDER, highlightthickness=1, cursor="hand2")
-        card.pack(fill="x", pady=5)
-        inner = tk.Frame(card, bg=BG_CARD, padx=14, pady=11, cursor="hand2")
+        card.pack(fill="x", pady=4)
+        inner = tk.Frame(card, bg=BG_CARD, padx=14, pady=8, cursor="hand2")
         inner.pack(fill="x")
 
         bar = tk.Frame(inner, bg=accent, width=3)
@@ -1319,7 +1320,7 @@ def run_gui_mode(initial_mode=None):
         else:
             hdr_subtitle.set("Choose which components to remove from this computer.")
 
-        def mk_soft_checkbox(parent, text, var, sub=None, enabled=True, fg="#e2e8f0", row_bg=BG_CARD, with_card_border=True):
+        def mk_soft_checkbox(parent, text, var, sub=None, enabled=True, fg="#e2e8f0", row_bg=BG_CARD, with_card_border=True, grid_pos=None):
             """Eye-friendly dark checkbox row with zero harsh pure-white outlines or focus rings."""
             container = tk.Frame(
                 parent,
@@ -1327,10 +1328,14 @@ def run_gui_mode(initial_mode=None):
                 highlightbackground="#2b3342" if with_card_border else row_bg,
                 highlightthickness=1 if with_card_border else 0,
                 padx=10 if with_card_border else 0,
-                pady=6 if with_card_border else 2,
+                pady=5 if with_card_border else 2,
                 cursor="hand2" if enabled else "arrow",
             )
-            container.pack(fill="x", pady=3)
+            if grid_pos is not None:
+                r_idx, c_idx, c_span = grid_pos
+                container.grid(row=r_idx, column=c_idx, columnspan=c_span, sticky="ew", padx=3, pady=3)
+            else:
+                container.pack(fill="x", pady=2)
 
             box_canvas = tk.Canvas(
                 container,
@@ -1461,28 +1466,32 @@ def run_gui_mode(initial_mode=None):
             _draw_box()
             return _SoftCheckHandle()
 
-        def mk_check(parent, text, var, sub=None, enabled=True, fg="#e2e8f0"):
-            return mk_soft_checkbox(parent, text, var, sub=sub, enabled=enabled, fg=fg, row_bg=BG_CARD, with_card_border=True)
+        def mk_check(parent, text, var, sub=None, enabled=True, fg="#e2e8f0", grid_pos=None):
+            return mk_soft_checkbox(parent, text, var, sub=sub, enabled=enabled, fg=fg, row_bg=BG_CARD, with_card_border=True, grid_pos=grid_pos)
 
         if mode in ("install", "update"):
-            path_box = tk.Frame(content_host, bg=BG_CARD, highlightbackground=BORDER, highlightthickness=1, padx=12, pady=8)
-            path_box.pack(fill="x", pady=(0, 10))
+            path_box = tk.Frame(content_host, bg=BG_CARD, highlightbackground=BORDER, highlightthickness=1, padx=12, pady=6)
+            path_box.pack(fill="x", pady=(0, 8))
             tk.Label(path_box, text="APPLICATION FOLDER", font=("Segoe UI", 7, "bold"), bg=BG_CARD, fg=MUTED).pack(anchor="w")
-            tk.Label(path_box, text=BASE_DIR, font=("Consolas", 8), bg=BG_CARD, fg=TEXT, anchor="w").pack(fill="x", pady=(2, 0))
+            tk.Label(path_box, text=BASE_DIR, font=("Consolas", 8), bg=BG_CARD, fg=TEXT, anchor="w").pack(fill="x", pady=(1, 0))
 
-        opt_card = tk.Frame(content_host, bg=BG_CARD, highlightbackground=BORDER, highlightthickness=1, padx=12, pady=10)
+        opt_card = tk.Frame(content_host, bg=BG_CARD, highlightbackground=BORDER, highlightthickness=1, padx=10, pady=8)
         opt_card.pack(fill="x")
 
         if mode == "install":
-            mk_check(opt_card, "Create Desktop shortcut", var_desktop)
+            opt_card.columnconfigure(0, weight=1, uniform="opt")
+            opt_card.columnconfigure(1, weight=1, uniform="opt")
+            mk_check(opt_card, "Create Desktop shortcut", var_desktop, grid_pos=(0, 0, 1))
             if platform.system() == "Windows":
-                mk_check(opt_card, "Create Start Menu shortcut", var_startmenu)
-            mk_check(opt_card, f"Launch {APP_NAME} automatically when finished", var_autolaunch)
+                mk_check(opt_card, "Create Start Menu shortcut", var_startmenu, grid_pos=(0, 1, 1))
+                mk_check(opt_card, f"Launch {APP_NAME} when finished", var_autolaunch, grid_pos=(1, 0, 2))
+            else:
+                mk_check(opt_card, f"Launch {APP_NAME} when finished", var_autolaunch, grid_pos=(0, 1, 1))
 
             free_gb = get_free_disk_gb()
             py_ok = check_python_version(silent=True)
-            info = tk.Frame(content_host, bg=TEAL_SOFT, highlightbackground=TEAL_BORDER, highlightthickness=1, padx=12, pady=8)
-            info.pack(fill="x", pady=(10, 0))
+            info = tk.Frame(content_host, bg=TEAL_SOFT, highlightbackground=TEAL_BORDER, highlightthickness=1, padx=12, pady=7)
+            info.pack(fill="x", pady=(8, 0))
             tk.Label(
                 info,
                 text=(
@@ -1504,14 +1513,16 @@ def run_gui_mode(initial_mode=None):
             git_ok = is_git_repo()
             if not git_ok:
                 var_git_pull.set(False)
-            mk_check(opt_card, "Pull latest source updates (git pull)", var_git_pull, enabled=git_ok)
-            mk_check(opt_card, "Upgrade required Python packages", var_upgrade_pkgs)
-            mk_check(opt_card, "Clean rebuild (clears PyInstaller cache)", var_clean_rebuild)
-            mk_check(opt_card, "Refresh Desktop & app menu shortcuts", var_refresh_sc)
-            mk_check(opt_card, f"Launch {APP_NAME} after update", var_autolaunch)
+            opt_card.columnconfigure(0, weight=1, uniform="opt")
+            opt_card.columnconfigure(1, weight=1, uniform="opt")
+            mk_check(opt_card, "Pull latest source updates (git pull)", var_git_pull, enabled=git_ok, grid_pos=(0, 0, 1))
+            mk_check(opt_card, "Upgrade Python packages", var_upgrade_pkgs, grid_pos=(0, 1, 1))
+            mk_check(opt_card, "Clean rebuild (clear cache)", var_clean_rebuild, grid_pos=(1, 0, 1))
+            mk_check(opt_card, "Refresh Desktop shortcuts", var_refresh_sc, grid_pos=(1, 1, 1))
+            mk_check(opt_card, f"Launch {APP_NAME} after update", var_autolaunch, grid_pos=(2, 0, 2))
 
-            keep_note = tk.Frame(content_host, bg=GREEN_SOFT, highlightbackground="#1f5c45", highlightthickness=1, padx=12, pady=8)
-            keep_note.pack(fill="x", pady=(10, 0))
+            keep_note = tk.Frame(content_host, bg=GREEN_SOFT, highlightbackground="#1f5c45", highlightthickness=1, padx=12, pady=6)
+            keep_note.pack(fill="x", pady=(8, 0))
             tk.Label(
                 keep_note,
                 text="Safe Update: Fleets, devices, login, settings, and caches are preserved.",
@@ -1647,7 +1658,7 @@ def run_gui_mode(initial_mode=None):
             highlightbackground=BORDER,
             highlightthickness=1,
             wrap="word",
-            height=11,
+            height=7,
             state="disabled",
             padx=8,
             pady=6,

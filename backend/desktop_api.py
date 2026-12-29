@@ -98,7 +98,7 @@ class DesktopApi:
         self._window = window
 
     def expand_to_ide_window(self):
-        """Expands the compact 560x520 first-run setup window to full IDE dimensions off the JS thread."""
+        """Expands the compact 700x440 first-run setup window to full IDE dimensions off the JS thread."""
         self._window_mode["in_setup"] = False
         w = self._get_win()
         if w is None:
@@ -121,11 +121,10 @@ class DesktopApi:
                         w.move(int(sx), int(sy))
                     except Exception:
                         pass
-                if b.get("maximized"):
-                    try:
-                        w.maximize()
-                    except Exception:
-                        pass
+                try:
+                    w.maximize()
+                except Exception:
+                    pass
             except Exception:
                 pass
 

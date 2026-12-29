@@ -106,13 +106,13 @@
     </dialog>
 
     <!-- NATIVE DIALOG: SOFTWARE UPDATE MODAL -->
-    <dialog id="update-dialog" class="wifey-dialog" style="max-width: min(92vw, 440px); border-radius: 14px;" closedby="closerequest" aria-labelledby="update-dialog-title">
-        <div class="flex items-center justify-between px-5 py-3.5 border-b border-ardBorder">
+    <dialog id="update-dialog" class="wifey-dialog" style="max-width: min(92vw, 540px); border-radius: 14px;" closedby="closerequest" aria-labelledby="update-dialog-title">
+        <div class="flex items-center justify-between px-5 py-3 border-b border-ardBorder">
             <div class="flex items-center gap-3 min-w-0">
                 <img src="/static/icons/airlift.svg" alt="AirLift Studio" class="airlift-logo w-[38px] h-[38px] flex-shrink-0">
-                <div class="min-w-0">
+                <div class="min-w-0 flex items-center gap-2.5">
                     <h1 id="update-dialog-title" class="text-[15px] font-bold text-ardTextMain leading-tight">Software Update</h1>
-                    <p class="text-[11px] font-mono text-ardTextMuted">AirLift Studio &bull; v{{ app_version }}</p>
+                    <span class="text-[11px] font-mono text-ardTextMuted">&bull; v{{ app_version }}</span>
                 </div>
             </div>
             <button type="button" id="update-close-btn" onclick="closeUpdateModal()" class="w-7 h-7 rounded-full flex items-center justify-center text-ardTextMuted hover:text-ardTextMain hover:bg-ardHover transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none" aria-label="Close update dialog">
