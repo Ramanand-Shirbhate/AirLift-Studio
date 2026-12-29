@@ -42,23 +42,28 @@ def create_app() -> Flask:
 app = create_app()
 
 
-def _linux_webkit_missing() -> bool:
-    """Returns True on Linux when PyGObject/GTK3/WebKit2GTK runtime cannot be loaded."""
+def _is_missing_gtk_runtime() -> bool:
+    """Returns True on Linux when PyGObject/GTK3/GDK3/WebKit2GTK runtime cannot be loaded."""
     if not sys.platform.startswith("linux"):
         return False
     try:
         import gi
+        gi.require_version("Gdk", "3.0")
         gi.require_version("Gtk", "3.0")
         for ver in ("4.1", "4.0"):
             try:
                 gi.require_version("WebKit2", ver)
-                from gi.repository import Gtk, WebKit2  # noqa: F401
+                from gi.repository import Gdk, Gtk, WebKit2  # noqa: F401
                 return False
             except (ImportError, ValueError):
                 continue
         return True
     except Exception:
         return True
+
+
+def _linux_webkit_missing() -> bool:
+    return _is_missing_gtk_runtime()
 
 
 def _linux_distro_install_cmd() -> str:
@@ -81,7 +86,7 @@ def _linux_distro_install_cmd() -> str:
     return "Install python3-gi / python3-gobject, GTK 3, and WebKit2GTK (4.1 or 4.0) for your distribution."
 
 
-def _write_startup_log(hint: str = "") -> str:
+def _write_startup_log(hint: str = "", extra_details: str = "") -> str:
     """Writes startup traceback & environment details to DATA_DIR/startup.log on failure."""
     log_path = os.path.join(DATA_DIR, "startup.log")
     try:
@@ -98,6 +103,8 @@ def _write_startup_log(hint: str = "") -> str:
             if hint:
                 f.write(f"\nHint: {hint}\n")
             f.write("\n" + traceback.format_exc())
+            if extra_details:
+                f.write("\n" + extra_details.rstrip() + "\n")
         return log_path
     except Exception:
         return ""
@@ -133,9 +140,21 @@ def _show_linux_startup_error_dialog(message: str) -> None:
         pass
 
 
+def _capture_gtk_backend_traceback() -> str:
+    """Attempts to import webview.platforms.gtk to capture the real inner GTK error traceback."""
+    try:
+        import webview.platforms.gtk  # noqa: F401
+        return ""
+    except Exception:
+        return "Inner webview.platforms.gtk import error:\n" + traceback.format_exc()
+
+
 def _report_linux_startup_failure(exc: BaseException) -> None:
     """Logs, prints, and surfaces a visible desktop alert when Linux GUI startup fails."""
-    if _linux_webkit_missing():
+    missing_gtk = _is_missing_gtk_runtime()
+    extra_details = ""
+
+    if missing_gtk:
         install_cmd = _linux_distro_install_cmd()
         hint = f"Missing GTK3 / WebKit2GTK runtime. Install it with:\n{install_cmd}"
         dialog_msg = (
@@ -146,15 +165,23 @@ def _report_linux_startup_failure(exc: BaseException) -> None:
         hint = "No graphical display server detected (DISPLAY and WAYLAND_DISPLAY are unset)."
         dialog_msg = hint
     else:
-        hint = f"Desktop webview failed to initialize: {exc}"
-        dialog_msg = f"AirLift Studio failed to start:\n{exc}"
+        extra_details = _capture_gtk_backend_traceback()
+        hint = (
+            f"Desktop webview failed to initialize even though GTK3 / WebKit2GTK is installed: {exc}"
+        )
+        dialog_msg = (
+            "AirLift Studio failed to initialize its GTK3 / WebKit2GTK window.\n\n"
+            f"Error: {exc}"
+        )
 
-    log_path = _write_startup_log(hint)
+    log_path = _write_startup_log(hint, extra_details=extra_details)
     if log_path:
         dialog_msg += f"\n\nLog saved to:\n{log_path}"
 
     try:
         sys.stderr.write(f"\n[AirLift Studio] Startup failed: {exc}\n{hint}\n")
+        if extra_details:
+            sys.stderr.write(f"\n{extra_details}\n")
         if log_path:
             sys.stderr.write(f"Details saved to: {log_path}\n")
         sys.stderr.flush()
@@ -213,6 +240,7 @@ def main():
     if is_lin:
         try:
             import gi
+            gi.require_version("Gdk", "3.0")
             gi.require_version("Gtk", "3.0")
             from gi.repository import GLib, Gdk, Gtk
             GLib.set_prgname("airlift-studio")
@@ -443,7 +471,7 @@ def main():
             if (
                 sys.platform.startswith("linux")
                 and not os.environ.get("WEBKIT_DISABLE_DMABUF_RENDERER")
-                and not _linux_webkit_missing()
+                and not _is_missing_gtk_runtime()
             ):
                 # Retry once without DMABUF only after a runtime WebKit failure (keep default fast/intact)
                 os.environ["WEBKIT_DISABLE_DMABUF_RENDERER"] = "1"

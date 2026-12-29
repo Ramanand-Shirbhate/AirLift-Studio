@@ -98,8 +98,8 @@ if sys.platform == 'darwin':
         info_plist={
             'CFBundleDisplayName': 'AirLift Studio',
             'CFBundleName': 'AirLift Studio',
-            'CFBundleShortVersionString': '2.0.1',
-            'CFBundleVersion': '2.0.1',
+            'CFBundleShortVersionString': '2.0.2',
+            'CFBundleVersion': '2.0.2',
             'NSHighResolutionCapable': True,
         },
     )

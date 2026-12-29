@@ -14,7 +14,7 @@
     </style>
   </defs>
   <rect class="bg" width="1160" height="400"/>
-  <text x="580" y="34" fill="#e6e9f0" font-size="16" font-weight="700" text-anchor="middle">AirLift Studio v2.0.1 (Template v5) — Authenticated OTA, UDP Beacon &amp; Serial Flow</text>
+  <text x="580" y="34" fill="#e6e9f0" font-size="16" font-weight="700" text-anchor="middle">AirLift Studio v2.0.2 (Template v5) — Authenticated OTA, UDP Beacon &amp; Serial Flow</text>
 
   <!-- Boxes -->
   <rect class="box-accent" x="36" y="130" width="230" height="170"/>

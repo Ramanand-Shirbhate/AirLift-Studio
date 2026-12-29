@@ -1,6 +1,6 @@
 # AirLift Studio — Architecture & Contributor Guide
 
-> **Current Release:** `AirLift Studio v2.0.1` &middot; **Firmware Runtime:** `TEMPLATE_VERSION = "5"` &middot; **License:** GNU AGPL-3.0 (`LICENSE`, `NOTICE`, `TRADEMARKS.md`)
+> **Current Release:** `AirLift Studio v2.0.2` &middot; **Firmware Runtime:** `TEMPLATE_VERSION = "5"` &middot; **License:** GNU AGPL-3.0 (`LICENSE`, `NOTICE`, `TRADEMARKS.md`)
 >
 > Welcome, contributor! This document is the single source of truth for how **AirLift Studio** is structured, how its **v5 modular Pull-OTA runtime** and **Pinggy WAN Serial bridge** work under the hood, and exactly which files to edit for common tasks.
 
@@ -103,7 +103,7 @@ python tests/test_security_and_transfer.py
 
 | Fact | Verified Value (from source) |
 | --- | --- |
-| **App Version** | `2.0.1` (`backend/config.py`, `AirLift-Installer.py`, `AirLift_Studio.spec`) |
+| **App Version** | `2.0.2` (`backend/config.py`, `AirLift-Installer.py`, `AirLift_Studio.spec`) |
 | **Firmware Template Version** | `5` (`TEMPLATE_VERSION = "5"` in `backend/config.py`) |
 | **License** | GNU AGPL-3.0 (`LICENSE`, `NOTICE`, `TRADEMARKS.md`) |
 | **GitHub Repository** | `Ramanand-Shirbhate/AirLift-Studio` (`main`; overridable via `AIRLIFT_GITHUB_REPO`) |
@@ -255,7 +255,7 @@ AirLift-Studio/
 │   └── test_security_and_transfer.py     Automated security, crypto, wrapper v5, Pinggy HMAC, autosave & icon tests
 ├── backend/
 │   ├── __init__.py                       Package marker
-│   ├── config.py                         APP_VERSION="2.0.1", TEMPLATE_VERSION="5", DATA_DIR migration, semver, port constants
+│   ├── config.py                         APP_VERSION="2.0.2", TEMPLATE_VERSION="5", DATA_DIR migration, semver, port constants
 │   ├── platform_utils.py                 OS paths, subprocess_kwargs(), file manager reveal, LAN IP, serial hints
 │   ├── secrets.py                        Encrypted vault (OS keyring -> DPAPI secrets.bin / POSIX chmod 0600 secrets.json)
 │   ├── security.py                       @before_request gatekeeper, safe_zip_inspect(), RFC1918, beacon hash, HMAC helpers
@@ -487,7 +487,7 @@ Every route is locked by `backend/security.py` (`@before_request`) unless noted 
 
 ```mermaid
 flowchart LR
-    Tag["git tag v2.0.1 && push"] --> Win["windows-latest -> AirLift_Studio-windows-x64.exe"]
+    Tag["git tag v2.0.2 && push"] --> Win["windows-latest -> AirLift_Studio-windows-x64.exe"]
     Tag --> Lin["ubuntu-latest -> AirLift_Studio-linux-x64.tar.gz"]
     Tag --> Mac["macos-latest -> AirLift_Studio-macos-arm64.zip"]
     Win --> Pub["publish job: SHA256SUMS.txt + softprops/action-gh-release@v2"]
