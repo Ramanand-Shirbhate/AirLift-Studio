@@ -222,6 +222,7 @@
                 .then(data => {
                     if (authPollInterval) { clearInterval(authPollInterval); authPollInterval = null; }
                     currentUserIsLocal = true;
+                    try { sessionStorage.setItem('airlift_offline_session', '1'); } catch (e) {}
                     if (data.user) updateUserProfileUI(data.user);
                     applySyncModeUI({ mode: data.sync_mode || 'lan', cloud_connecting: false, ngrok_active: false });
                     const overlay = document.getElementById('auth-overlay');
@@ -229,11 +230,12 @@
                         overlay.classList.add('opacity-0', 'pointer-events-none');
                         setTimeout(() => overlay.classList.add('hidden'), 300);
                     }
-                    logToOutput('[Auth] Entered Offline / LAN Mode (local network only — zero cloud calls).');
+                    logToOutput('[Auth] Entered Offline / LAN Mode for this session (local network only — zero cloud calls).');
                     refreshLiveNow();
                 })
                 .catch(() => {
                     currentUserIsLocal = true;
+                    try { sessionStorage.setItem('airlift_offline_session', '1'); } catch (e) {}
                     applySyncModeUI({ mode: 'lan', cloud_connecting: false, ngrok_active: false });
                     const overlay = document.getElementById('auth-overlay');
                     if (overlay) overlay.classList.add('hidden');
@@ -241,16 +243,31 @@
         }
         
         function checkAuthStatus(isInitialLoad = false) {
+            if (isInitialLoad) {
+                // Clear any legacy persisted offline/auth-mode flags so restarts always prompt cleanly
+                try {
+                    ['offline_mode', 'auth_mode', 'airlift_offline_mode', 'wifey_offline_mode'].forEach(k => localStorage.removeItem(k));
+                } catch (e) {}
+            }
+            const offlineThisSession = (() => {
+                try { return sessionStorage.getItem('airlift_offline_session') === '1'; } catch (e) { return false; }
+            })();
             fetch('/api/auth/status')
                 .then(r => r.json())
                 .then(data => {
                     const isAuthed = data.status === true || data.authenticated === true;
-                    if (isAuthed && data.user) {
+                    const userIsLocal = isAuthed && data.user ? isLocalProfile(data.user) : false;
+                    // On initial load, only skip the login prompt for a real Google session or an active in-session Offline choice
+                    const allowEnter = isAuthed && data.user && (!userIsLocal || !isInitialLoad || offlineThisSession);
+                    if (allowEnter) {
                         if (authPollInterval) {
                             clearInterval(authPollInterval);
                             authPollInterval = null;
                         }
-                        currentUserIsLocal = isLocalProfile(data.user);
+                        currentUserIsLocal = userIsLocal;
+                        if (!userIsLocal) {
+                            try { sessionStorage.removeItem('airlift_offline_session'); } catch (e) {}
+                        }
                         updateUserProfileUI(data.user);
 
                         const overlay = document.getElementById('auth-overlay');
@@ -279,6 +296,13 @@
                 })
                 .catch(err => {
                     console.error('[Auth] Status check error:', err);
+                    if (isInitialLoad) {
+                        currentUserIsLocal = true;
+                        const overlay = document.getElementById('auth-overlay');
+                        if (overlay) {
+                            overlay.classList.remove('hidden', 'opacity-0', 'pointer-events-none');
+                        }
+                    }
                 });
         }
 
@@ -312,6 +336,7 @@
 
         function signOutUser() {
             closeAllMenus();
+            try { sessionStorage.removeItem('airlift_offline_session'); } catch (e) {}
             fetch('/api/auth/signout', { method: 'POST' })
                 .then(r => r.json())
                 .then(() => {

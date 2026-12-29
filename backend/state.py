@@ -55,7 +55,12 @@ SETUP_STATE = {
     "error": False,
     "cli_path": None,
 }
+SETUP_LOCK = threading.Lock()
+SETUP_RUNNING = False
 WARMUP_STATE = {"state": "idle", "message": "", "started": 0, "finished": 0}
+
+# Session-only Offline/LAN Mode flag (never persisted across restarts)
+OFFLINE_SESSION_ACTIVE = False
 
 # Verified binary metadata
 LAST_BUILD = {"hash": "", "path": "", "size": 0, "time": 0}

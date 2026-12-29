@@ -2188,29 +2188,82 @@ SETUP_HTML = r'''<!DOCTYPE html>
             <div id="pbar" class="bg-ardTeal h-2 rounded-full transition-all duration-300 w-0"></div>
         </div>
         <div id="logs" class="w-full h-44 bg-[#121316] border border-ardBorder rounded-lg p-3 font-mono text-xs text-ardTextMuted overflow-y-auto whitespace-pre-wrap">Starting checks...</div>
+        <div id="retry-row" class="hidden w-full mt-4 items-center justify-end gap-3">
+            <button type="button" id="retry-btn" onclick="retrySetup()" class="px-5 h-9 rounded-full bg-ardTeal hover:bg-[#00c6c8] text-[#0d1216] text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-2 disabled:opacity-50 disabled:pointer-events-none">
+                <i class="ph-bold ph-arrows-clockwise text-sm"></i>
+                <span>Retry Setup</span>
+            </button>
+        </div>
     </div>
     <script>
         const _alToken = (document.querySelector('meta[name="airlift-token"]') || {}).content || '';
-        const timer = setInterval(() => {
-            fetch('/api/setup_status', { headers: { 'X-AirLift-Token': _alToken } }).then(r=>r.json()).then(data => {
-                document.getElementById('status-text').innerText = data.stage || data.status || 'Configuring...';
-                document.getElementById('pbar').style.width = (data.progress || 0) + '%';
-                let lg = document.getElementById('logs');
-                if (data.log && lg.innerText.length !== data.log.length) {
-                    lg.innerText = data.log;
-                    lg.scrollTop = lg.scrollHeight;
-                }
-                if (data.done) { clearInterval(timer); window.location.reload(); }
-                if (data.error) {
-                    clearInterval(timer);
-                    document.getElementById('status-text').innerText = "Setup Failed! Check Logs Below.";
-                    document.getElementById('status-text').classList.add("text-red-400");
-                    document.getElementById('spinner').style.display = "none";
-                    document.getElementById('pbar').classList.remove("bg-ardTeal");
-                    document.getElementById('pbar').classList.add("bg-red-500");
-                }
-            }).catch(() => {});
-        }, 500);
+        let _setupTimer = null;
+
+        function pollSetupStatus() {
+            if (_setupTimer) clearInterval(_setupTimer);
+            _setupTimer = setInterval(() => {
+                fetch('/api/setup_status', { headers: { 'X-AirLift-Token': _alToken } }).then(r=>r.json()).then(data => {
+                    const st = document.getElementById('status-text');
+                    const pb = document.getElementById('pbar');
+                    const sp = document.getElementById('spinner');
+                    const rr = document.getElementById('retry-row');
+                    const rb = document.getElementById('retry-btn');
+                    st.innerText = data.stage || data.status || 'Configuring...';
+                    pb.style.width = (data.progress || 0) + '%';
+                    let lg = document.getElementById('logs');
+                    if (data.log && lg.innerText !== data.log) {
+                        lg.innerText = data.log;
+                        lg.scrollTop = lg.scrollHeight;
+                    }
+                    if (data.done) { clearInterval(_setupTimer); _setupTimer = null; window.location.reload(); }
+                    if (data.error) {
+                        clearInterval(_setupTimer);
+                        _setupTimer = null;
+                        st.innerText = "Setup Failed! Check Logs Below.";
+                        st.classList.add("text-red-400");
+                        sp.style.display = "none";
+                        pb.classList.remove("bg-ardTeal");
+                        pb.classList.add("bg-red-500");
+                        rr.classList.remove("hidden");
+                        rr.classList.add("flex");
+                        rb.disabled = false;
+                    }
+                }).catch(() => {});
+            }, 500);
+        }
+
+        function retrySetup() {
+            const st = document.getElementById('status-text');
+            const pb = document.getElementById('pbar');
+            const sp = document.getElementById('spinner');
+            const rr = document.getElementById('retry-row');
+            const rb = document.getElementById('retry-btn');
+            const lg = document.getElementById('logs');
+            rb.disabled = true;
+            st.classList.remove("text-red-400");
+            st.innerText = "Retrying setup...";
+            sp.style.display = "";
+            pb.classList.remove("bg-red-500");
+            pb.classList.add("bg-ardTeal");
+            pb.style.width = "5%";
+            lg.innerText = "Starting retry...\n";
+            rr.classList.add("hidden");
+            rr.classList.remove("flex");
+            fetch('/api/setup/retry', {
+                method: 'POST',
+                headers: { 'X-AirLift-Token': _alToken }
+            }).then(() => {
+                pollSetupStatus();
+            }).catch(() => {
+                rb.disabled = false;
+                rr.classList.remove("hidden");
+                rr.classList.add("flex");
+                st.innerText = "Could not reach setup service. Please retry.";
+                st.classList.add("text-red-400");
+            });
+        }
+
+        pollSetupStatus();
     </script>
 </body>
 </html>

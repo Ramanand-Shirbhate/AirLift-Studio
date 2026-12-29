@@ -9,7 +9,7 @@ from backend.config import TEMPLATE_VERSION
 from backend.network_lan import compute_live
 from backend.ota_templates import SETUP_HTML
 from backend.state import SETUP_STATE, UI_LOG_QUEUE, WARMUP_STATE
-from backend.toolchain import find_arduino_cli
+from backend.toolchain import find_arduino_cli, start_setup_thread
 
 bp = Blueprint("pages", __name__)
 
@@ -71,6 +71,12 @@ def _handle_500(err):
 @bp.route('/api/setup_status')
 def setup_status():
     return jsonify(dict(SETUP_STATE, warmup=dict(WARMUP_STATE)))
+
+
+@bp.route('/api/setup/retry', methods=['POST'])
+def setup_retry():
+    started = start_setup_thread(reset=True)
+    return jsonify({"ok": True, "started": bool(started), "already_running": not started})
 
 
 @bp.route('/api/events/stream')

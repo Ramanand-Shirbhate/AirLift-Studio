@@ -11,8 +11,8 @@ import webbrowser
 import requests
 from flask import Blueprint, jsonify, render_template_string, request
 
-from backend import config
-from backend.auth import get_google_client_id
+from backend import config, state as app_state
+from backend.auth import get_google_client_id, is_local_user
 from backend.cloud import recover_account_state_from_cloud, stop_ngrok_tunnel, sync_account_to_cloud
 from backend.ota_templates import AUTH_CALLBACK_HTML
 from backend.platform_utils import open_url_external
@@ -20,6 +20,28 @@ from backend.state import LAN_NODES, LAN_NODES_LOCK, OAUTH_STATES, _CLOUD_SYNC_W
 from backend.storage import db, prefs
 
 bp = Blueprint("auth_routes", __name__)
+
+
+def _ephemeral_local_profile():
+    return {
+        "google_sub": "local_workspace",
+        "email": "local@airlift.studio",
+        "id_token": "",
+        "refresh_token": "",
+        "token_expiry": 0,
+        "picture": "",
+        "is_local": True,
+    }
+
+
+def _has_real_google_session(user_prof) -> bool:
+    if not isinstance(user_prof, dict) or is_local_user(user_prof):
+        return False
+    return bool(
+        str(user_prof.get("google_sub") or "").strip()
+        or str(user_prof.get("id_token") or "").strip()
+        or str(user_prof.get("refresh_token") or "").strip()
+    )
 
 @bp.route('/api/auth/login', methods=['GET', 'POST'])
 def auth_login():
@@ -71,28 +93,17 @@ def auth_login():
 
 @bp.route('/api/auth/local_bypass', methods=['POST'])
 def auth_local_bypass():
-    with db.lock:
-        prof = db._data.setdefault("user_profile", {})
-        if not prof.get("google_sub") or prof.get("google_sub") == "local_workspace":
-            prof.update({
-                "google_sub": "local_workspace",
-                "email": "local@airlift.studio",
-                "id_token": "",
-                "refresh_token": "",
-                "token_expiry": 0,
-                "picture": "",
-                "is_local": True,
-            })
-    db.save(sync_cloud=False)
-    prefs.update({"sync_mode": "lan"})
+    # Session-only Offline/LAN Mode: never persist local_workspace across restarts
+    app_state.OFFLINE_SESSION_ACTIVE = True
     threading.Thread(target=stop_ngrok_tunnel, daemon=True).start()
     return jsonify({
         "ok": True,
         "success": True,
         "status": True,
         "authenticated": True,
+        "is_local": True,
         "sync_mode": "lan",
-        "user": db.get_user_profile(),
+        "user": _ephemeral_local_profile(),
     })
 
 @bp.route('/api/auth/callback')
@@ -196,6 +207,7 @@ def auth_callback():
             pass
 
     # Save profile with is_local=False and switch automatically to Cloud Mode
+    app_state.OFFLINE_SESSION_ACTIVE = False
     with db.lock:
         prof = db._data.setdefault("user_profile", {})
         prof["is_local"] = False
@@ -223,15 +235,38 @@ def auth_callback():
 @bp.route('/api/auth/status')
 def auth_status():
     user_prof = db.get_user_profile()
-    is_authenticated = bool(user_prof.get("google_sub") or user_prof.get("id_token") or user_prof.get("email"))
+    if _has_real_google_session(user_prof):
+        return jsonify({
+            "status": True,
+            "authenticated": True,
+            "is_local": False,
+            "user": user_prof,
+        })
+    if getattr(app_state, "OFFLINE_SESSION_ACTIVE", False):
+        return jsonify({
+            "status": True,
+            "authenticated": True,
+            "is_local": True,
+            "user": _ephemeral_local_profile(),
+        })
     return jsonify({
-        "status": is_authenticated,
-        "authenticated": is_authenticated,
-        "user": user_prof if is_authenticated else None
+        "status": False,
+        "authenticated": False,
+        "is_local": False,
+        "user": None,
     })
 
 @bp.route('/api/auth/signout', methods=['POST', 'GET'])
 def auth_signout():
+    was_local = bool(getattr(app_state, "OFFLINE_SESSION_ACTIVE", False)) or is_local_user()
+    app_state.OFFLINE_SESSION_ACTIVE = False
+    if was_local:
+        return jsonify({
+            "success": True,
+            "status": False,
+            "authenticated": False,
+            "message": "Exited Offline Mode.",
+        })
     # Flush current user's nodes & fleets to Cloud/Vault before clearing local session
     try:
         sync_account_to_cloud(force=True)

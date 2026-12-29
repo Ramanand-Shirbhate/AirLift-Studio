@@ -1,15 +1,18 @@
 """Arduino CLI discovery/bootstrap, background warm-up, compilation cache, binary validation, and libraries."""
+import http.client
 import json
 import os
 import platform
 import re
 import shutil
+import socket
 import ssl
 import stat
 import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -31,7 +34,8 @@ def _strip_ansi(text: str) -> str:
     return _ANSI_ESCAPE_RE.sub('', text or '')
 from backend.ota_templates import WARMUP_FALLBACK_CODE, WARMUP_USER_CODE
 from backend.platform_utils import find_arduino_cli as _platform_find_arduino_cli, get_os_arch_label, subprocess_kwargs
-from backend.state import BUILD_LOCK, LAST_BUILD, LAST_BUILD_FILE, SETUP_STATE, WARMUP_STATE
+from backend import state as _state
+from backend.state import BUILD_LOCK, LAST_BUILD, LAST_BUILD_FILE, SETUP_LOCK, SETUP_STATE, WARMUP_STATE
 from backend.storage import prefs
 from backend.wrapper import apply_ota_partition, generate_wrapped_code, get_board_build_dir
 
@@ -69,25 +73,188 @@ def create_windows_shortcuts():
     except:
         pass
 
-def download_file_with_progress(url, dest):
-    # Strictly verify TLS certificates when downloading toolchains
+class _IPv4HTTPSConnection(http.client.HTTPSConnection):
+    """HTTPSConnection that resolves strictly over IPv4 while keeping full TLS verification and SNI."""
+
+    def connect(self):
+        addrs = socket.getaddrinfo(self.host, self.port, socket.AF_INET, socket.SOCK_STREAM)
+        last_err = None
+        for af, socktype, proto, _canonname, sa in addrs:
+            sock = None
+            try:
+                sock = socket.socket(af, socktype, proto)
+                sock.settimeout(self.timeout)
+                if self.source_address:
+                    sock.bind(self.source_address)
+                sock.connect(sa)
+                self.sock = sock
+                break
+            except OSError as exc:
+                last_err = exc
+                if sock is not None:
+                    try:
+                        sock.close()
+                    except OSError:
+                        pass
+        else:
+            raise last_err or OSError(f"No IPv4 address resolved for {self.host}")
+        server_hostname = self._tunnel_host or self.host
+        self.sock = self._context.wrap_socket(self.sock, server_hostname=server_hostname)
+
+
+class _IPv4HTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self, context):
+        super().__init__(context=context)
+
+    def https_open(self, req):
+        return self.do_open(_IPv4HTTPSConnection, req, context=self._context)
+
+
+def _is_tls_or_timeout_error(err: BaseException) -> bool:
+    txt = str(err or "").lower()
+    return (
+        isinstance(err, (TimeoutError, socket.timeout, ssl.SSLError))
+        or "handshake" in txt
+        or "timed out" in txt
+        or "timeout" in txt
+    )
+
+
+def _download_via_curl_ipv4(url: str, part_path: str) -> None:
+    """Verified-TLS IPv4 fallback download via system curl (never uses -k / --insecure)."""
+    curl_bin = shutil.which("curl")
+    if not curl_bin:
+        raise RuntimeError("curl is not available for IPv4 fallback.")
+    cmd = [
+        curl_bin,
+        "-4",
+        "-fsSL",
+        "--connect-timeout", "20",
+        "--max-time", "180",
+        "--retry", "2",
+        "--retry-delay", "2",
+        "-A", "AirLift-Studio/4",
+        "-o", part_path,
+        url,
+    ]
+    res = subprocess.run(
+        cmd,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        **subprocess_kwargs(),
+    )
+    if res.returncode != 0:
+        detail = (res.stderr or res.stdout or "").strip()
+        raise RuntimeError(f"curl fallback failed (exit {res.returncode}): {detail or 'network error'}")
+
+
+def _remove_part_file(part_path: str) -> None:
+    try:
+        if os.path.exists(part_path):
+            os.remove(part_path)
+    except OSError:
+        pass
+
+
+def download_file_with_progress(
+    url,
+    dest,
+    max_attempts: int = 3,
+    timeout: int = 45,
+    backoffs=(2, 4),
+    opener_factory=None,
+    use_curl_fallback: bool = True,
+):
+    """Downloads url to dest with strict TLS verification, .part staging, retry backoff, and IPv4 fallback."""
     ctx = ssl.create_default_context()
     req = urllib.request.Request(url, headers={"User-Agent": "AirLift-Studio/4"})
-    with urllib.request.urlopen(req, context=ctx, timeout=60) as response, open(dest, 'wb') as out_file:
-        total_size = int(response.headers.get('Content-Length', 0))
-        block_size = 8192
-        count = 0
-        while True:
-            buffer = response.read(block_size)
-            if not buffer:
-                break
-            out_file.write(buffer)
-            count += 1
-            if total_size > 0:
-                percent = int((count * block_size * 100) / total_size)
-                SETUP_STATE["progress"] = min(100, percent)
+    part_path = f"{dest}.part"
+    last_err = None
+
+    for attempt in range(1, max_attempts + 1):
+        _remove_part_file(part_path)
+        force_ipv4 = attempt >= 2
+        try:
+            if opener_factory is not None:
+                resp_ctx = opener_factory(req, context=ctx, timeout=timeout, force_ipv4=force_ipv4)
+            elif force_ipv4:
+                opener = urllib.request.build_opener(_IPv4HTTPSHandler(ctx))
+                resp_ctx = opener.open(req, timeout=timeout)
+            else:
+                resp_ctx = urllib.request.urlopen(req, context=ctx, timeout=timeout)
+
+            with resp_ctx as response, open(part_path, "wb") as out_file:
+                total_size = int(response.headers.get("Content-Length", 0) or 0)
+                downloaded = 0
+                block_size = 8192
+                while True:
+                    buffer = response.read(block_size)
+                    if not buffer:
+                        break
+                    out_file.write(buffer)
+                    downloaded += len(buffer)
+                    if total_size > 0:
+                        SETUP_STATE["progress"] = min(100, int((downloaded * 100) / total_size))
+            os.replace(part_path, dest)
+            return
+        except (urllib.error.URLError, TimeoutError, socket.timeout, ssl.SSLError, http.client.IncompleteRead, OSError) as exc:
+            last_err = exc
+            _remove_part_file(part_path)
+            if attempt < max_attempts:
+                delay = backoffs[attempt - 1] if (attempt - 1) < len(backoffs) else backoffs[-1]
+                if _is_tls_or_timeout_error(exc):
+                    SETUP_STATE["log"] += (
+                        f"TLS handshake/connection timed out — retrying over IPv4 "
+                        f"(attempt {attempt + 1}/{max_attempts})...\n"
+                    )
+                else:
+                    SETUP_STATE["log"] += (
+                        f"Download failed ({exc}) — retrying over IPv4 "
+                        f"(attempt {attempt + 1}/{max_attempts})...\n"
+                    )
+                if delay > 0:
+                    time.sleep(delay)
+
+    if use_curl_fallback and shutil.which("curl"):
+        _remove_part_file(part_path)
+        SETUP_STATE["log"] += "Retrying download via curl over IPv4 (verified TLS)...\n"
+        try:
+            _download_via_curl_ipv4(url, part_path)
+            os.replace(part_path, dest)
+            SETUP_STATE["progress"] = 100
+            return
+        except Exception as curl_exc:
+            _remove_part_file(part_path)
+            last_err = curl_exc
+
+    _remove_part_file(part_path)
+    raise last_err or RuntimeError(f"Failed to download {url}")
+
+
+def start_setup_thread(reset: bool = False) -> bool:
+    """Starts setup_environment_thread cleanly without allowing duplicate concurrent runs."""
+    with SETUP_LOCK:
+        if _state.SETUP_RUNNING:
+            return False
+        _state.SETUP_RUNNING = True
+        if reset:
+            SETUP_STATE.update({
+                "done": False,
+                "error": False,
+                "progress": 5,
+                "stage": "Retrying setup...",
+                "status": "Retrying setup...",
+                "log": "Retrying toolchain setup...\n",
+            })
+        threading.Thread(target=setup_environment_thread, daemon=True).start()
+        return True
+
 
 def setup_environment_thread():
+    with SETUP_LOCK:
+        _state.SETUP_RUNNING = True
     try:
         SETUP_STATE["stage"] = "Checking for Arduino CLI..."
         cli_executable = find_arduino_cli()
@@ -174,7 +341,12 @@ def setup_environment_thread():
         subprocess.run([cli_executable, "config", "set", "board_manager.additional_urls", "https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json,https://arduino.esp8266.com/stable/package_esp8266com_index.json"], capture_output=True, **subprocess_kwargs())
         
         SETUP_STATE["stage"] = "Updating Arduino Core Index..."
-        subprocess.run([cli_executable, "core", "update-index"], capture_output=True, **subprocess_kwargs())
+        idx_res = subprocess.run([cli_executable, "core", "update-index"], capture_output=True, text=True, encoding='utf-8', errors='replace', **subprocess_kwargs())
+        if idx_res.returncode != 0:
+            idx_err = (idx_res.stderr or idx_res.stdout or "").strip()
+            SETUP_STATE["log"] += f"Index update warning ({idx_err or 'network error'}) — retrying once...\n"
+            time.sleep(2)
+            subprocess.run([cli_executable, "core", "update-index"], capture_output=True, text=True, encoding='utf-8', errors='replace', **subprocess_kwargs())
         
         if not has_esp32:
             SETUP_STATE["stage"] = "Installing ESP32 Core..."
@@ -214,7 +386,10 @@ def setup_environment_thread():
         
     except Exception as e:
         SETUP_STATE["error"] = True
-        SETUP_STATE["log"] += f"\nERROR: {str(e)}"
+        SETUP_STATE["log"] += f"\nERROR: {str(e)}\n"
+    finally:
+        with SETUP_LOCK:
+            _state.SETUP_RUNNING = False
 
 
 def write_sketch_if_changed(code, extra_files=None):

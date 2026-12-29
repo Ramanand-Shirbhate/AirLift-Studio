@@ -117,6 +117,25 @@ class DatabaseManager:
                 if "custom_firmware_url" not in dev_data:
                     dev_data["custom_firmware_url"] = None
 
+            # Clear legacy persisted Offline Mode profile so startups always show the login choice screen
+            prof_init = self._data.get("user_profile") or {}
+            init_sub = str(prof_init.get("google_sub") or "").strip()
+            init_email = str(prof_init.get("email") or "").strip().lower()
+            if (
+                prof_init.get("is_local")
+                or init_sub == "local_workspace"
+                or init_email in ("local@airlift.studio", "local@wifey.studio")
+            ):
+                prof_init.update({
+                    "google_sub": "",
+                    "email": "",
+                    "id_token": "",
+                    "refresh_token": "",
+                    "token_expiry": 0,
+                    "picture": "",
+                    "is_local": False,
+                })
+
             # Migrate any plaintext OAuth tokens out of airlift_db.json into encrypted secret storage
             prof = self._data.get("user_profile") or {}
             migrated_any = False
@@ -543,6 +562,9 @@ prefs = PrefsManager(PREFS_PATH)
 
 
 def get_sync_mode():
+    from backend import state as _state
+    if getattr(_state, "OFFLINE_SESSION_ACTIVE", False):
+        return "lan"
     m = str(prefs.get("sync_mode", "cloud") or "cloud").lower()
     return m if m in ("cloud", "lan") else "cloud"
 

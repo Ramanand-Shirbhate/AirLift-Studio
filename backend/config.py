@@ -109,7 +109,7 @@ BIN_DIR = os.path.join(DATA_DIR, "bin")
 LAST_BUILD_FILE = os.path.join(VERIFIED_DIR, "last.json")
 
 # --- APPLICATION VERSION & UPDATE REPOSITORY ---
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.0.1"
 DEFAULT_GITHUB_REPO = "Ramanand-Shirbhate/AirLift-Studio"
 GITHUB_REPO = os.getenv("AIRLIFT_GITHUB_REPO", "").strip() or DEFAULT_GITHUB_REPO
 
