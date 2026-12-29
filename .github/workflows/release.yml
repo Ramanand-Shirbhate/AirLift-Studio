@@ -42,22 +42,60 @@ jobs:
       - name: Install system WebKit/GTK dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1 libgirepository1.0-dev libcairo2-dev pkg-config
-          if apt-cache show libgirepository-2.0-dev >/dev/null 2>&1; then
-            sudo apt-get install -y libgirepository-2.0-dev
-          fi
+          sudo apt-get install -y pkg-config gcc meson ninja-build libcairo2-dev libglib2.0-dev python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1
+          for gi_dev in libgirepository-2.0-dev libgirepository1.0-dev; do
+            if apt-cache show "$gi_dev" >/dev/null 2>&1; then
+              sudo apt-get install -y "$gi_dev"
+            fi
+          done
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install PyGObject pycairo
+          pip install pycairo PyGObject
+      - name: Verify GTK/WebKit2 imports before PyInstaller
+        run: |
+          python -c "import gi; gi.require_version('Gtk', '3.0'); gi.require_version('WebKit2', '4.1'); from gi.repository import Gtk, WebKit2; import webview.platforms.gtk; print('CI GTK OK:', gi.__file__)"
       - name: Build Linux binary
         run: pyinstaller --noconfirm --clean AirLift_Studio.spec
       - name: Verify PyInstaller bundle includes gi and GTK backend
         run: |
           python -m PyInstaller.utils.cliutils.archive_viewer -r -b dist/AirLift_Studio > /tmp/pyi_toc.txt
-          grep -E "(^|\.)gi(\.|$)" /tmp/pyi_toc.txt
-          grep -Fx "webview.platforms.gtk" /tmp/pyi_toc.txt
+          python - <<'PYEOF'
+          import sys
+
+          with open('/tmp/pyi_toc.txt', 'r', encoding='utf-8', errors='replace') as fh:
+              raw_lines = fh.read().splitlines()
+
+          cleaned = [line.strip().strip("'\"[](),") for line in raw_lines]
+          gi_hits = [
+              raw for raw, c in zip(raw_lines, cleaned)
+              if c == 'gi' or c == 'gi._gi' or c.startswith(('gi.', 'gi/', 'gi\\'))
+          ]
+          gtk_hits = [
+              raw for raw, c in zip(raw_lines, cleaned)
+              if c == 'webview.platforms.gtk' or c.endswith(('webview.platforms.gtk', 'webview/platforms/gtk.py'))
+          ]
+
+          if gi_hits and gtk_hits:
+              print('Matched gi entries (sample):')
+              for line in gi_hits[:10]:
+                  print('  ', line)
+              print('Matched GTK backend entries:')
+              for line in gtk_hits:
+                  print('  ', line)
+          else:
+              print('ERROR: Missing required module(s) in PyInstaller bundle!', file=sys.stderr)
+              print(f'  gi found: {bool(gi_hits)} | webview.platforms.gtk found: {bool(gtk_hits)}', file=sys.stderr)
+              print('--- First 40 lines of /tmp/pyi_toc.txt ---', file=sys.stderr)
+              for line in raw_lines[:40]:
+                  print(line, file=sys.stderr)
+              print('--- Matching gi / webview lines ---', file=sys.stderr)
+              for raw, c in zip(raw_lines, cleaned):
+                  if 'gi' in c or 'webview' in c:
+                      print(raw, file=sys.stderr)
+              sys.exit(1)
+          PYEOF
       - name: Package tarball
         run: |
           cp frontend/static/icons/airlift-desktop-256.png dist/airlift-desktop-256.png
