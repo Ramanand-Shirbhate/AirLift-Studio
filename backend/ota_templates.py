@@ -2524,7 +2524,7 @@ SETUP_HTML = r'''<!DOCTYPE html>
                     <h1 class="text-[23px] font-bold tracking-tight leading-tight text-white">
                         <span class="text-ardTeal">AirLift</span> Studio
                     </h1>
-                    <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-[#122b2e] text-ardTeal border border-[#1f5a5c]">v{{ app_version|default('2.0.3') }}</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-[#122b2e] text-ardTeal border border-[#1f5a5c]">v{{ app_version|default('2.1.0') }}</span>
                 </div>
                 <p class="text-xs text-ardTextMuted mt-0.5 truncate">Setting up compilers and ESP32/ESP8266 toolchains.</p>
             </div>

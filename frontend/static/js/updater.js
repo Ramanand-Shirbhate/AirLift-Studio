@@ -104,7 +104,7 @@
         }
 
         function _renderUpdateInfoInModal(info) {
-            const curVerFallback = (typeof AIRLIFT_APP_VERSION === 'string' && AIRLIFT_APP_VERSION) ? AIRLIFT_APP_VERSION : '2.0.3';
+            const curVerFallback = (typeof AIRLIFT_APP_VERSION === 'string' && AIRLIFT_APP_VERSION) ? AIRLIFT_APP_VERSION : '2.1.0';
             if (!info || !info.ok) {
                 const isOffline = Boolean(info && info.offline);
                 const iconEl = document.getElementById('upd-err-icon');

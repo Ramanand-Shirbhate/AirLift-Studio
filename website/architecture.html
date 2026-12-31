@@ -13,9 +13,9 @@
     } catch (e) {}
   </script>
   <title>Architecture — AirLift Studio</title>
-  <meta name="description" content="System architecture and contributor guide for AirLift Studio v2.0.3: v5 modular Pull-OTA runtime, 3-tier cascading versioning, monotonic build allocator, Pinggy WAN Serial bridge, security invariants, API inventories, and HIL test suite.">
+  <meta name="description" content="System architecture and contributor guide for AirLift Studio v2.1.0: v5 modular Pull-OTA runtime, 3-tier cascading versioning, monotonic build allocator, Pinggy WAN Serial bridge, security invariants, API inventories, and HIL test suite.">
   <meta property="og:title" content="Architecture — AirLift Studio">
-  <meta property="og:description" content="How AirLift Studio v2.0.3 works under the hood — firmware runtime, 3-tier versioning, security invariants, Flask APIs, Cloudflare Worker gateway, and automated HIL testing.">
+  <meta property="og:description" content="How AirLift Studio v2.1.0 works under the hood — firmware runtime, 3-tier versioning, security invariants, Flask APIs, Cloudflare Worker gateway, and automated HIL testing.">
   <meta property="og:type" content="article">
   <meta property="og:image" content="/assets/airlift-icon-256.png">
   <link rel="icon" type="image/svg+xml" href="/assets/airlift.svg">
@@ -33,7 +33,7 @@
       <a class="brand-link" href="/" aria-label="AirLift Studio Home">
         <img src="/assets/airlift.svg" alt="" width="28" height="28" class="brand-logo">
         <span class="brand-wordmark">AirLift Studio</span>
-        <span class="version-pill">v2.0.3</span>
+        <span class="version-pill">v2.1.0</span>
       </a>
       <div class="nav-right">
         <nav id="primary-nav-links" class="nav-links" aria-label="Primary">
@@ -58,7 +58,7 @@
     <div class="container">
       <h1>System Architecture</h1>
       <div class="page-meta">
-        <span>AirLift Studio v2.0.3</span>
+        <span>AirLift Studio v2.1.0</span>
         <span>&middot;</span>
         <span>Firmware Template v5</span>
         <span>&middot;</span>
@@ -178,7 +178,7 @@ AIRLIFT_DATA_DIR="$(mktemp -d)" python app.py
               <tr><th>Fact</th><th>Verified Value</th></tr>
             </thead>
             <tbody>
-              <tr><td><strong>App Version</strong></td><td><code>2.0.3</code> (<code>TEMPLATE_VERSION = "5"</code>)</td></tr>
+              <tr><td><strong>App Version</strong></td><td><code>2.1.0</code> (<code>TEMPLATE_VERSION = "5"</code>)</td></tr>
               <tr><td><strong>License</strong></td><td>GNU AGPL-3.0 (<code>LICENSE</code>, <code>NOTICE</code>, <code>TRADEMARKS.md</code>)</td></tr>
               <tr><td><strong>Target OSes</strong></td><td>Windows 10/11 (x64), Linux (GTK3 / WebKit2GTK), macOS (Apple Silicon / Intel)</td></tr>
               <tr><td><strong>Supported Boards (7)</strong></td><td><code>esp32</code>, <code>esp32cam</code>, <code>esp32s2</code>, <code>esp32s3</code>, <code>esp32c3</code>, <code>nodemcuv2</code>, <code>generic</code></td></tr>
@@ -491,7 +491,7 @@ AIRLIFT_DATA_DIR="$(mktemp -d)" python app.py
         <div class="arch-flow" aria-label="Release CI/CD pipeline">
           <p class="arch-flow-title">Tag-Only Release Pipeline (.github/workflows/release.yml)</p>
           <div class="arch-pipeline">
-            <div class="arch-step"><strong>Trigger</strong><code>git tag v2.0.3</code></div>
+            <div class="arch-step"><strong>Trigger</strong><code>git tag v2.1.0</code></div>
             <span class="arch-sep" aria-hidden="true">&rarr;</span>
             <div class="arch-step"><strong>Parallel Builds</strong>Windows <code>.exe</code> &middot; Linux <code>.tar.gz</code> &middot; macOS <code>.zip</code></div>
             <span class="arch-sep" aria-hidden="true">&rarr;</span>
@@ -565,7 +565,7 @@ AIRLIFT_DATA_DIR="$(mktemp -d)" python app.py
       </div>
 
       <div class="footer-bottom">
-        <span>AirLift Studio v2.0.3 &middot; Firmware Template v5</span>
+        <span>AirLift Studio v2.1.0 &middot; Firmware Template v5</span>
         <span>Zero analytics &middot; Zero ad trackers</span>
       </div>
     </div>

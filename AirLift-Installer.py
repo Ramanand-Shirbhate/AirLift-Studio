@@ -23,7 +23,7 @@ if hasattr(sys.stdout, "reconfigure"):
         pass
 
 APP_NAME = "AirLift Studio"
-APP_VERSION = "2.0.3"
+APP_VERSION = "2.1.0"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 VENV_DIR = os.path.join(BASE_DIR, "venv")
 DOCS_DIR = os.path.join(BASE_DIR, "docs")
