@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light">
+  <script>
+    try {
+      var t = localStorage.getItem('airlift-site-theme') || 'light';
+      document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+      var m = document.querySelector('meta[name="color-scheme"]');
+      if (m) m.setAttribute('content', t === 'dark' ? 'dark' : 'light');
+    } catch (e) {}
+  </script>
+  <title>Architecture — AirLift Studio</title>
+  <meta name="description" content="System architecture and contributor guide for AirLift Studio v2.0.3: v5 modular Pull-OTA runtime, 3-tier cascading versioning, monotonic build allocator, Pinggy WAN Serial bridge, security invariants, API inventories, and HIL test suite.">
+  <meta property="og:title" content="Architecture — AirLift Studio">
+  <meta property="og:description" content="How AirLift Studio v2.0.3 works under the hood — firmware runtime, 3-tier versioning, security invariants, Flask APIs, Cloudflare Worker gateway, and automated HIL testing.">
+  <meta property="og:type" content="article">
+  <meta property="og:image" content="/assets/airlift-icon-256.png">
+  <link rel="icon" type="image/svg+xml" href="/assets/airlift.svg">
+  <link rel="icon" type="image/png" href="/assets/airlift-icon-256.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap">
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-nav">
+    <div class="container nav-inner">
+      <a class="brand-link" href="/" aria-label="AirLift Studio Home">
+        <img src="/assets/airlift.svg" alt="" width="28" height="28" class="brand-logo">
+        <span class="brand-wordmark">AirLift Studio</span>
+        <span class="version-pill">v2.0.3</span>
+      </a>
+      <div class="nav-right">
+        <nav id="primary-nav-links" class="nav-links" aria-label="Primary">
+          <a href="/guide">Guide</a>
+          <a href="/architecture" aria-current="page">Architecture</a>
+          <a href="/license">License</a>
+          <a href="/privacy">Privacy</a>
+          <a href="https://github.com/Ramanand-Shirbhate/AirLift-Studio" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </nav>
+        <button type="button" class="theme-toggle" data-theme-toggle aria-label="Switch to dark theme" aria-pressed="false">
+          <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+        <button type="button" class="nav-mobile-toggle" data-mobile-nav-toggle aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="primary-nav-links">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <section class="page-header">
+    <div class="container">
+      <h1>System Architecture</h1>
+      <div class="page-meta">
+        <span>AirLift Studio v2.0.3</span>
+        <span>&middot;</span>
+        <span>Firmware Template v5</span>
+        <span>&middot;</span>
+        <span>GNU AGPL-3.0</span>
+      </div>
+      <p class="page-lead">
+        Contributor guide and technical reference covering the desktop shell, Flask gatekeeper, 5-slot modular Pull-OTA runtime, 3-tier cascading versioning, Pinggy WAN Serial bridge, security invariants, and multi-layer HIL testing.
+      </p>
+    </div>
+  </section>
+
+  <main id="main" class="container doc-layout">
+    <aside class="doc-sidebar" aria-label="On this page">
+      <p class="doc-sidebar-label">On this page</p>
+      <nav>
+        <a href="#onboarding">1. Onboarding</a>
+        <a href="#task-map">2. Where to Edit</a>
+        <a href="#overview">3. Key Facts</a>
+        <a href="#system-diagram">4. System Layers</a>
+        <a href="#repo">5. Repository Map</a>
+        <a href="#runtime-v5">6. v5 Firmware Runtime</a>
+        <a href="#versioning">7. 3-Tier Versioning</a>
+        <a href="#wan-serial">8. Pinggy WAN Serial</a>
+        <a href="#ota-protocol">9. OTA &amp; Discovery</a>
+        <a href="#flask-api">10. Flask API (73)</a>
+        <a href="#worker-api">11. Worker Routes</a>
+        <a href="#storage">12. Storage &amp; Assets</a>
+        <a href="#invariants">13. Security Invariants</a>
+        <a href="#testing">14. Test Suite &amp; HIL</a>
+        <a href="#releases">15. Releases &amp; Fixes</a>
+        <a href="#glossary">16. Glossary</a>
+      </nav>
+    </aside>
+
+    <article class="prose">
+      <!-- 1. Onboarding -->
+      <section id="onboarding">
+        <h2>1. Quick Contributor Onboarding</h2>
+        <p>Get AirLift Studio running from source with isolated local data in under 5 minutes. Prerequisites: <strong>Python 3.10+</strong>, <strong>Node.js 18+</strong> (only for <code>node --check index.js</code> or Worker deploys), and on Linux the GTK3 / WebKit2GTK runtime packages.</p>
+
+        <div class="code-block">
+          <div class="code-block-bar"><span>Bash — Clone, Setup &amp; Isolated Run</span></div>
+          <pre><code>git clone https://github.com/Ramanand-Shirbhate/AirLift-Studio.git
+cd AirLift-Studio
+
+python -m venv venv
+source venv/bin/activate   # Windows: venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+
+# Keep dev state separate from your live user directory
+AIRLIFT_DATA_DIR="$(mktemp -d)" python app.py
+
+# Run syntax checks + automated tests
+./run_tests.sh             # fast layers + Virtual ESP32
+./run_tests.sh --full      # adds arduino-cli compile matrix
+./run_tests.sh --hil       # real ESP32 over USB serial</code></pre>
+        </div>
+        <p>Mutable user data defaults to OS-standard <code>DATA_DIR</code> locations: <code>%LOCALAPPDATA%\AirLiftStudio</code> (Windows), <code>~/Library/Application Support/AirLiftStudio</code> (macOS), and <code>$XDG_DATA_HOME/AirLiftStudio</code> (Linux). Linux runtime installs use <code>python3-gi</code> / <code>gtk3</code> / <code>webkit2gtk4.1</code> (or distro equivalents).</p>
+      </section>
+
+      <!-- 2. Where to Edit -->
+      <section id="task-map">
+        <h2>2. &ldquo;Where to Edit&rdquo; Task-to-File Map</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Contributor Task</th><th>Files to Edit</th><th>Key Notes</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Add ESP32 / ESP8266 board</strong></td>
+                <td><code>bottom_panel.html</code>, <code>view_usb.html</code>, <code>backend/wrapper.py</code></td>
+                <td>Update both board selectors, dual-OTA partition scheme, safe LED pin, and boot button pin.</td>
+              </tr>
+              <tr>
+                <td><strong>Add compile-time <code>#if</code> flag</strong></td>
+                <td><code>backend/wrapper.py</code>, <code>backend/ota_templates.py</code>, <code>toolbar.html</code>, <code>editor.js</code></td>
+                <td>Guard unused code in both ESP32 &amp; ESP8266 templates and cover it in <code>test_wrapper_matrix.py</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>Add Flask API route</strong></td>
+                <td><code>backend/routes/*.py</code> (register in <code>__init__.py</code>)</td>
+                <td>Automatically protected by the loopback + <code>X-AirLift-Token</code> gatekeeper.</td>
+              </tr>
+              <tr>
+                <td><strong>Add UI panel or command</strong></td>
+                <td><code>modals.html</code> / <code>view_*.html</code>, <code>sidebar.html</code>, <code>theme_menu.js</code></td>
+                <td>Use local Phosphor Bold icons and theme CSS tokens across Dark, Light, and High Contrast.</td>
+              </tr>
+              <tr>
+                <td><strong>Modify Cloudflare Worker</strong></td>
+                <td><code>index.js</code>, <code>wrangler.toml</code>, <code>backend/cloud.py</code></td>
+                <td>Keep owner/grant checks, magic-byte validation, and zero wildcard CORS. Run <code>node --check index.js</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>Modify Pinggy WAN Serial</strong></td>
+                <td><code>backend/pinggy_mgr.py</code>, <code>serial_routes.py</code>, <code>ota_templates.py</code></td>
+                <td>Never forward port <code>5050</code>. Keep <code>AIRLIFT_MIGRATE</code> HMAC-signed.</td>
+              </tr>
+              <tr>
+                <td><strong>Bump release version</strong></td>
+                <td><code>backend/config.py</code>, <code>AirLift-Installer.py</code>, <code>AirLift_Studio.spec</code></td>
+                <td>Leave <code>TEMPLATE_VERSION</code> unchanged unless firmware protocol changes (preserves build cache).</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 3. Key Facts -->
+      <section id="overview">
+        <h2>3. Executive Overview &amp; Key Facts</h2>
+        <p><strong>AirLift Studio</strong> is a cross-platform desktop IDE and OTA fleet manager for ESP32, ESP32-CAM, ESP32-S2/S3/C3, and ESP8266. After a one-time USB bootstrap flash, boards pull authenticated, SHA-256-verified firmware over local LAN (<code>:5050</code> HTTP + signed UDP <code>:53535</code>) or Cloudflare Worker + R2 (HTTPS with pinned Root CAs).</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Fact</th><th>Verified Value</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>App Version</strong></td><td><code>2.0.3</code> (<code>TEMPLATE_VERSION = "5"</code>)</td></tr>
+              <tr><td><strong>License</strong></td><td>GNU AGPL-3.0 (<code>LICENSE</code>, <code>NOTICE</code>, <code>TRADEMARKS.md</code>)</td></tr>
+              <tr><td><strong>Target OSes</strong></td><td>Windows 10/11 (x64), Linux (GTK3 / WebKit2GTK), macOS (Apple Silicon / Intel)</td></tr>
+              <tr><td><strong>Supported Boards (7)</strong></td><td><code>esp32</code>, <code>esp32cam</code>, <code>esp32s2</code>, <code>esp32s3</code>, <code>esp32c3</code>, <code>nodemcuv2</code>, <code>generic</code></td></tr>
+              <tr><td><strong>Backend</strong></td><td>Python 3.10+ / Flask (<strong>73 URL rules</strong> across 9 Blueprints + <code>/static</code>)</td></tr>
+              <tr><td><strong>Frontend</strong></td><td>100% offline-bundled Jinja2, CodeMirror 5, Tailwind CSS, Phosphor Bold, local WOFF2 fonts</td></tr>
+              <tr><td><strong>Secret Storage</strong></td><td>OS keyring &rarr; Windows DPAPI <code>secrets.bin</code> / POSIX <code>0600</code> <code>secrets.json</code> (zero <code>localStorage</code> secrets)</td></tr>
+              <tr><td><strong>Automated Tests</strong></td><td><code>./run_tests.sh</code> (security, 3-tier versioning, wrapper matrix, Virtual ESP32), <code>--full</code>, <code>--hil</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 4. Visual System Architecture -->
+      <section id="system-diagram">
+        <h2>4. Visual System Architecture &amp; Layers</h2>
+        <div class="arch-flow" aria-label="High-level system architecture diagram">
+          <p class="arch-flow-title">High-Level System Layers</p>
+          <div class="arch-grid">
+            <div class="arch-node">
+              <strong>Desktop UI (pywebview)</strong>
+              <span><code>index.html</code> + 11 Jinja2 partials, 12 JS modules, local CodeMirror 5 &amp; Tailwind.</span>
+            </div>
+            <div class="arch-node arch-node--accent">
+              <strong>Flask Gatekeeper (:5050)</strong>
+              <span>Loopback + <code>X-AirLift-Token</code> auth, 9 Blueprints (73 URL rules), SSE live streams.</span>
+            </div>
+            <div class="arch-node">
+              <strong>Backend Services</strong>
+              <span><code>storage</code>, <code>wrapper</code>, <code>toolchain</code>, <code>network_lan</code>, <code>serial_mgr</code>, <code>pinggy_mgr</code>, <code>cloud</code>, <code>updater</code>.</span>
+            </div>
+          </div>
+          <div class="arch-arrow-row">&darr; persisted &amp; relayed securely &darr;</div>
+          <div class="arch-grid">
+            <div class="arch-node">
+              <strong>Local Persistence</strong>
+              <span><code>DATA_DIR</code> JSON stores, OS keyring / encrypted vault, <code>verified_bins</code> cache.</span>
+            </div>
+            <div class="arch-node">
+              <strong>Cloud &amp; Relay</strong>
+              <span>Cloudflare Worker + R2, Google PKCE OAuth, GitHub Releases (<code>SHA256SUMS.txt</code>), Pinggy (<code>5055</code>/<code>5056</code>).</span>
+            </div>
+            <div class="arch-node arch-node--accent">
+              <strong>ESP32 / ESP8266 Nodes</strong>
+              <span>v5 modular runtime, pinned Root CAs, SHA-256 flash, NVS / EEPROM (<code>AL51</code>), UDP <code>:53535</code>.</span>
+            </div>
+          </div>
+        </div>
+
+        <figure class="diagram-frame">
+          <img src="/assets/ui-layout-map.svg" alt="Annotated layout wireframe of the AirLift Studio desktop interface" loading="lazy">
+          <figcaption class="diagram-caption">Annotated AirLift Studio desktop UI layout map</figcaption>
+        </figure>
+      </section>
+
+      <!-- 5. Repository Structure -->
+      <section id="repo">
+        <h2>5. Repository Structure</h2>
+        <div class="code-block">
+          <div class="code-block-bar"><span>Layout</span></div>
+          <pre><code>AirLift-Studio/
+├── app.py                     Entry point: Flask gatekeeper, daemons, native pywebview window
+├── AirLift_Studio.spec        Cross-platform PyInstaller spec (Win / Linux / macOS)
+├── AirLift-Installer.py       Floating GUI setup wizard (Install / Update / Uninstall)
+├── install.ps1 / install.sh   One-line installers (CRLF / LF; SHA-256 verified)
+├── index.js / wrangler.toml   Cloudflare Worker gateway + R2 binding
+├── run_tests.sh               Test runner (default, --full compile matrix, --hil hardware)
+├── backend/                   config, platform_utils, secrets, security, state, storage,
+│                              auth, cloud, ota_templates, wrapper, toolchain, network_lan,
+│                              serial_mgr, pinggy_mgr, desktop_api, updater + 9 routes/
+├── frontend/                  Jinja2 templates (12 HTML), CSS (3), classic JS (12),
+│                              offline-bundled vendor/ (CodeMirror, Tailwind, Phosphor, fonts)
+├── tests/                     test_security_and_transfer, test_version_hierarchy,
+│                              test_wrapper_matrix, test_virtual_esp32,
+│                              test_compile_matrix, hil_runner
+└── website/                   Production documentation &amp; landing site (Vercel clean URLs)</code></pre>
+        </div>
+      </section>
+
+      <!-- 6. 5-Slot Modular Runtime -->
+      <section id="runtime-v5">
+        <h2>6. The 5-Slot Modular Firmware Runtime (Template v5)</h2>
+        <p><code>backend/wrapper.py</code> and <code>backend/ota_templates.py</code> emit compile-time <code>#define</code> flags so unused subsystems (TLS, Root CAs, NTP, UDP listeners, Wireless Serial, LED helpers) are stripped before linking.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Slot / Macro</th><th>Values</th><th>Effect</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>AIRLIFT_OFFLINE_PROJECT</code></td><td><code>0</code> | <code>1</code></td><td>Shuts Wi-Fi off after OTA checks to maximize RAM &amp; save battery. Provisioning forces <code>0</code>.</td></tr>
+              <tr><td><code>AIRLIFT_INSTANT_BOOT</code></td><td><code>0</code> | <code>1</code></td><td><code>1</code> runs checks in a Core 0 FreeRTOS task (<code>12 KB</code> stack) for 0 ms startup lag; <code>0</code> (<strong>100% Max RAM</strong>) checks at fresh-boot peak heap before <code>setup()</code>.</td></tr>
+              <tr><td><code>AIRLIFT_PING_ENABLED</code> / <code>INTERVAL_SEC</code></td><td><code>0</code> | <code>1</code>, <code>uint64</code></td><td>64-bit overflow-safe periodic check timers (<code>seconds</code> to <code>months</code>).</td></tr>
+              <tr><td><code>AIRLIFT_DEEP_SLEEP</code></td><td><code>0</code> | <code>1</code></td><td>Tracks sleep elapsed time in RTC memory so non-due wakes skip Wi-Fi in &lt; 1 ms.</td></tr>
+              <tr><td><code>AIRLIFT_ENABLE_LAN</code> / <code>CLOUD</code></td><td><code>0</code> | <code>1</code></td><td>Independent toggles for LAN HTTP/UDP OTA and Cloudflare Worker HTTPS OTA.</td></tr>
+              <tr><td><code>AIRLIFT_ENABLE_LAN_SERIAL</code> / <code>WAN_SERIAL</code></td><td><code>0</code> | <code>1</code></td><td>TCP <code>:2323</code> LAN serial bridge and outbound Pinggy WAN serial discovery.</td></tr>
+              <tr><td><code>AIRLIFT_HAS_TLS</code></td><td>Derived</td><td>Compiles in Root CA bundle &amp; NTP sync only when Cloud OTA or WAN Serial is enabled.</td></tr>
+              <tr><td><code>AIRLIFT_LED_*</code> &amp; <code>BOOT_BTN_PIN</code></td><td>Auto / pin</td><td>ESP32-CAM safely uses GPIO <code>33</code> active-low (never GPIO 4 flash). Hold BOOT &gt; 300 ms on reset to force an OTA check.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 7. 3-Tier Cascading Versioning -->
+      <section id="versioning">
+        <h2>7. 3-Tier Cascading Versioning &amp; Monotonic Allocator</h2>
+        <p>Every OTA target resolves across three tiers while retaining <code>DefaultFleet</code> as the internal storage key and Worker path segment for zero-downtime compatibility with deployed boards.</p>
+
+        <div class="arch-flow" aria-label="3-tier cascading versioning hierarchy diagram">
+          <p class="arch-flow-title">Tie-Breaker Priority &amp; Polling Order (Strict &gt; Wins)</p>
+          <div class="arch-pipeline">
+            <div class="arch-step"><strong>1. LAN Fallback (3s)</strong>Stored <code>g_api_base</code> / <code>server_override</code></div>
+            <span class="arch-sep" aria-hidden="true">&rarr;</span>
+            <div class="arch-step"><strong>2. All Nodes (8s)</strong><code>DefaultFleet</code> &middot; broadens to all fleets &amp; nodes</div>
+            <span class="arch-sep" aria-hidden="true">&rarr;</span>
+            <div class="arch-step"><strong>3. Custom Fleet (8s)</strong>Cascades to fleet &amp; member nodes</div>
+            <span class="arch-sep" aria-hidden="true">&rarr;</span>
+            <div class="arch-step"><strong>4. Single Node (8s)</strong>Targets only selected device(s)</div>
+          </div>
+        </div>
+
+        <ul>
+          <li><strong>Tie-breaker rule:</strong> Highest build integer wins. On a tie for highest, the broader tier wins: <strong>All Nodes &gt; Fleet &gt; Node</strong> (implemented with strict <code>&gt;</code> in both <code>DatabaseManager.resolve_effective_target()</code> and firmware <code>airlift_check_ota()</code>).</li>
+          <li><strong>Cascading updates:</strong> Deploying to <strong>All Nodes</strong> bumps global, every custom fleet, and every node; deploying to a <strong>Fleet</strong> bumps that fleet and its member nodes; deploying to a <strong>Node</strong> updates only that node.</li>
+          <li><strong>Monotonic <code>max_allocated_build</code>:</strong> Stored in <code>airlift_db.json</code> (floor <code>100</code>), synced through cloud recovery, and ratcheted on load and before any re-provision reset so published build numbers and R2 keys (<code>firmware_b&lt;N&gt;.bin</code>) are never overwritten.</li>
+          <li><strong>Stale manifest clearing:</strong> <code>AIRLIFT_FORCE_IDENTITY</code> clears <code>cloud_global</code>, <code>cloud_fl</code>, and <code>cloud_dev</code> in NVS/EEPROM when provisioning omits cloud URLs (e.g. LAN-only or <code>DefaultFleet</code>).</li>
+          <li><strong>Offline Max RAM safety:</strong> <code>airlift_flash_with_sha256()</code> uses a safe <code>1024</code>-byte stack buffer, <code>30s</code> HTTP timeout, <code>20s</code> read-stall timeout, <code>yield()</code> in the loop, and 25% progress logging.</li>
+        </ul>
+      </section>
+
+      <!-- 8. Pinggy WAN Serial -->
+      <section id="wan-serial">
+        <h2>8. Pinggy WAN Serial &amp; Live Status Bridge</h2>
+        <p><code>backend/pinggy_mgr.py</code> enables outbound WAN serial monitoring over dedicated local bridges (<code>127.0.0.1:5055</code> and <code>5056</code>) without ever exposing Flask port <code>5050</code>. Tunnels use a 3-tier waterfall: <strong>OpenSSH TLS</strong> &rarr; <strong>OpenSSH TCP</strong> &rarr; <strong>auto-downloaded Pinggy CLI</strong>.</p>
+
+        <div class="arch-svg-wrap" role="img" aria-label="Pinggy WAN Serial handshake and 52-minute make-before-break rollover diagram">
+          <svg viewBox="0 0 680 215" xmlns="http://www.w3.org/2000/svg">
+            <rect x="0" y="0" width="680" height="215" rx="6" fill="none"/>
+            <g font-family="Inter, sans-serif" font-size="11.5" font-weight="600" text-anchor="middle">
+              <rect x="16" y="12" width="130" height="30" rx="4" fill="#EEF2F7" stroke="#CBD5E1"/>
+              <text x="81" y="31" fill="#0D1117">Desktop IDE</text>
+              <rect x="192" y="12" width="130" height="30" rx="4" fill="#EEF2F7" stroke="#CBD5E1"/>
+              <text x="257" y="31" fill="#0D1117">Cloud Worker</text>
+              <rect x="368" y="12" width="130" height="30" rx="4" fill="#EEF2F7" stroke="#CBD5E1"/>
+              <text x="433" y="31" fill="#0D1117">Pinggy 5055/5056</text>
+              <rect x="544" y="12" width="120" height="30" rx="4" fill="#FDF6E7" stroke="#D99B26"/>
+              <text x="604" y="31" fill="#0D1117">ESP32 / ESP8266</text>
+            </g>
+            <g stroke="#CBD5E1" stroke-dasharray="4 4">
+              <line x1="81" y1="42" x2="81" y2="202"/>
+              <line x1="257" y1="42" x2="257" y2="202"/>
+              <line x1="433" y1="42" x2="433" y2="202"/>
+              <line x1="604" y1="42" x2="604" y2="202"/>
+            </g>
+            <g font-family="JetBrains Mono, monospace" font-size="10" fill="#475569">
+              <line x1="81" y1="68" x2="426" y2="68" stroke="#0D1117" stroke-width="1.4"/>
+              <polygon points="426,64 433,68 426,72" fill="#0D1117"/>
+              <text x="255" y="62" text-anchor="middle">1. Open tunnel -&gt; 127.0.0.1:5055</text>
+
+              <line x1="81" y1="98" x2="250" y2="98" stroke="#0D1117" stroke-width="1.4"/>
+              <polygon points="250,94 257,98 250,102" fill="#0D1117"/>
+              <text x="169" y="92" text-anchor="middle">2. POST lease (10 min)</text>
+
+              <line x1="604" y1="128" x2="440" y2="128" stroke="#D99B26" stroke-width="1.5"/>
+              <polygon points="440,124 433,128 440,132" fill="#D99B26"/>
+              <text x="518" y="122" text-anchor="middle">3. Challenge / HMAC auth</text>
+
+              <line x1="81" y1="160" x2="597" y2="160" stroke="#0D1117" stroke-width="1.4"/>
+              <polygon points="597,156 604,160 597,164" fill="#0D1117"/>
+              <text x="340" y="154" text-anchor="middle">4. Min 52: open :5056 &amp; send signed AIRLIFT_MIGRATE</text>
+
+              <line x1="604" y1="190" x2="440" y2="190" stroke="#D99B26" stroke-width="1.5"/>
+              <polygon points="440,186 433,190 440,194" fill="#D99B26"/>
+              <text x="518" y="184" text-anchor="middle">5. Re-auth on :5056, close :5055</text>
+            </g>
+          </svg>
+        </div>
+      </section>
+
+      <!-- 9. OTA Protocol -->
+      <section id="ota-protocol">
+        <h2>9. OTA Protocol, LAN Discovery &amp; Rollback Safety</h2>
+        <figure class="diagram-frame">
+          <img src="/assets/ota-packet-flow.svg" alt="AirLift Studio OTA packet flow, UDP discovery, and HMAC nudge sequence" loading="lazy">
+          <figcaption class="diagram-caption">Hashed UDP :53535 beacon, signed dynamic-IP nudge &amp; SHA-256 pull flow</figcaption>
+        </figure>
+        <ul>
+          <li><strong>Hashed UDP <code>:53535</code> beacons:</strong> Broadcasts <code>sha256("beacon:" + device_token)</code> only — raw tokens never traverse Wi-Fi.</li>
+          <li><strong>HMAC-SHA256 nudges:</strong> Embed live LAN IP, 16-hex nonce, and constant-time verified signature. Boards reject replays (8-entry ring buffer) and require private RFC1918 IPv4 <code>http://</code> targets.</li>
+          <li><strong>Pinned TLS &amp; streaming SHA-256:</strong> Verifies <code>GTS Root R4</code>, <code>ISRG Root X1</code>, and <code>DigiCert Global Root G2</code> via <code>setCACert</code> / <code>BearSSL::X509List</code> (zero <code>setInsecure()</code>) and aborts on any SHA-256 mismatch.</li>
+          <li><strong>Rollback-safe boot logging:</strong> ESP32 <code>airlift_running_build()</code> inspects <code>esp_ota_get_state_partition()</code> without marking the slot valid early; it prints <code>pending_build</code> while <code>ESP_OTA_IMG_PENDING_VERIFY</code> and clears failed <code>pending_build</code> on rollback. Only after Wi-Fi/boot confirmation does it call <code>esp_ota_mark_app_valid_cancel_rollback()</code>.</li>
+          <li><strong>LAN Wireless Serial (<code>TCP :2323</code>):</strong> Challenge-response <code>AIRLIFT_CHALLENGE</code> / <code>AIRLIFT_AUTH</code> HMAC authentication within 3 seconds.</li>
+        </ul>
+      </section>
+
+      <!-- 10. Flask API Inventory -->
+      <section id="flask-api">
+        <h2>10. Complete Backend API Inventory (Flask &mdash; 73 URL Rules)</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Blueprint</th><th>Routes</th><th>Auth Tier</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>static</code> / <code>pages.py</code></td><td><code>/static/*</code>, <code>/</code>, <code>/api/health</code></td><td>Loopback only</td></tr>
+              <tr><td><code>pages.py</code></td><td><code>/api/setup_status</code>, <code>/api/events/stream</code></td><td>Loopback + <code>SESSION_TOKEN</code></td></tr>
+              <tr><td><code>auth_routes.py</code></td><td><code>/api/auth/callback</code> (redirect), <code>/login</code>, <code>/signout</code>, <code>/local_bypass</code>, <code>/status</code></td><td>Loopback (+ token except callback)</td></tr>
+              <tr><td><code>build_routes.py</code></td><td><code>/preview</code>, <code>/api/wrapper/analyze</code>, <code>/api/compile/stream</code>, <code>/flash/stream</code>, <code>/api/download_bin</code>, <code>/api/bin/{info,inspect,save_as}</code></td><td>Loopback + <code>SESSION_TOKEN</code></td></tr>
+              <tr><td><code>ota_routes.py</code> (device)</td><td><code>GET /api/manifest</code>, <code>GET /api/lan/firmware/*</code>, <code>POST /api/device/notify_flash</code></td><td><strong>LAN IP + Bearer <code>dt_*</code></strong></td></tr>
+              <tr><td><code>ota_routes.py</code> (admin)</td><td><code>/api/lan/devices</code>, <code>/api/deploy*</code>, <code>/api/fleets/batch_update</code>, <code>/api/fleet/{create,delete}</code>, <code>/api/device/{delete,override,reassign_fleet}</code>, <code>/api/devices/{export,import}</code></td><td>Loopback + <code>SESSION_TOKEN</code></td></tr>
+              <tr><td><code>serial_routes.py</code></td><td><code>/api/ports</code>, <code>/api/serial/*</code>, <code>/api/wserial/*</code>, <code>/api/wan_serial/*</code></td><td>Loopback + <code>SESSION_TOKEN</code></td></tr>
+              <tr><td><code>library_routes.py</code></td><td><code>/api/lib/{list,search,examples,install,uninstall,upload,example/content}</code></td><td>Loopback + <code>SESSION_TOKEN</code></td></tr>
+              <tr><td><code>collab_routes.py</code></td><td><code>/api/cloud/sync</code>, <code>/api/account/recover</code>, <code>/api/collab/{state,catalog,request,respond,revoke,extend}</code></td><td>Loopback + <code>SESSION_TOKEN</code></td></tr>
+              <tr><td><code>settings_routes.py</code></td><td><code>/api/db</code>, <code>/api/live</code>, <code>/api/prefs</code>, <code>/api/settings</code>, <code>/api/network/mode</code>, <code>/api/workspace/*</code></td><td>Loopback + <code>SESSION_TOKEN</code></td></tr>
+              <tr><td><code>update_routes.py</code></td><td><code>/api/app/update/{check,status,apply}</code></td><td>Loopback + <code>SESSION_TOKEN</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 11. Worker Route Inventory -->
+      <section id="worker-api">
+        <h2>11. Cloudflare Worker Route Inventory (<code>index.js</code>)</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Route</th><th>Auth</th><th>Purpose</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>/</code>, <code>/privacy</code>, <code>/api/health</code>, <code>/api/auth/config</code></td><td>Public</td><td>Gateway status, privacy summary, public OAuth client ID</td></tr>
+              <tr><td><code>/api/auth/exchange</code>, <code>/api/auth/refresh</code></td><td>PKCE / refresh token</td><td>Server-side Google OAuth token exchange &amp; refresh</td></tr>
+              <tr><td><code>/api/collab/{catalog,submit_request,shared_mutation}</code></td><td>Google JWT (+ grant)</td><td>Scoped collaboration catalog, requests &amp; verified mutations</td></tr>
+              <tr><td><code>/*/airlift_db.json</code></td><td>Slot owner</td><td>Multi-tenant cloud DB &amp; mailbox sync</td></tr>
+              <tr><td><code>/*/api/firmware/upload</code></td><td>JWT / active grant</td><td>Validates <code>4 KB</code>&ndash;<code>6 MB</code>, <code>0xE9</code>/<code>0x1F8B</code> magic bytes, writes SHA-256 manifest</td></tr>
+              <tr><td><code>/*/api/manifest/update</code>, <code>/*/api/wan/session</code></td><td>Google JWT</td><td>Updates/clears static manifests and 10-min Pinggy leases</td></tr>
+              <tr><td><code>/users/&lt;slot&gt;/api/device/notify_flash</code></td><td>Registered <code>dt_*</code></td><td>Post-reboot OTA confirmation from WAN/Cloud boards</td></tr>
+              <tr><td><code>/*/*.bin</code>, <code>/*/manifest.json</code></td><td>JWT or <code>dt_*</code></td><td>Serves firmware with <code>Content-Length</code>, <code>X-Firmware-SHA256</code>, <code>no-store</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 12. Storage & Offline Frontend -->
+      <section id="storage">
+        <h2>12. Storage, Secrets &amp; Offline-Bundled Frontend</h2>
+        <figure class="diagram-frame">
+          <img src="/assets/data-storage-map.svg" alt="AirLift Studio local data directory, secret vault, and cloud storage map" loading="lazy">
+          <figcaption class="diagram-caption">Local DATA_DIR, encrypted secret vault &amp; cloud storage separation</figcaption>
+        </figure>
+        <ul>
+          <li><strong>Atomic workspace autosave:</strong> <code>workspace_autosave.json</code> (max 50 files / 5 MB, rejects path traversal) saves tabs, active file, <code>OTA_Wrapped.ino</code> edits, cursor, FQBN, and 5-slot <code>runtime_config</code>.</li>
+          <li><strong>Zero secrets in <code>localStorage</code>:</strong> Only UI preferences (theme, layout widths, SSID) stay in <code>localStorage</code>; legacy password keys are actively stripped.</li>
+          <li><strong>100% offline IDE UI:</strong> CodeMirror 5, Tailwind CSS, Phosphor Bold, Inter &amp; JetBrains Mono WOFF2 fonts are bundled locally under <code>frontend/static/vendor/</code> — zero CDN requests required to launch the desktop IDE.</li>
+        </ul>
+      </section>
+
+      <!-- 13. Security Invariants -->
+      <section id="invariants">
+        <h2>13. Security Invariants Contributors Must Never Break</h2>
+        <div class="invariant-grid">
+          <div class="invariant-card">
+            <strong>Zero <code>setInsecure()</code></strong>
+            Both ESP32 and ESP8266 templates must pin Root CAs with NTP sync. Verified by automated tests.
+          </div>
+          <div class="invariant-card">
+            <strong>Zero Wildcard CORS</strong>
+            Never add <code>Access-Control-Allow-Origin: *</code> in <code>index.js</code>.
+          </div>
+          <div class="invariant-card">
+            <strong>Never Expose Port <code>5050</code></strong>
+            Pinggy binds only to <code>127.0.0.1:5055/5056</code> with HMAC challenge-response.
+          </div>
+          <div class="invariant-card">
+            <strong>Zero Plaintext Secrets</strong>
+            No OAuth tokens or Wi-Fi passwords in JSON, R2, UDP, or <code>localStorage</code>.
+          </div>
+          <div class="invariant-card">
+            <strong>Loopback + <code>SESSION_TOKEN</code></strong>
+            Every admin/build/serial route stays behind <code>backend/security.py</code>.
+          </div>
+          <div class="invariant-card">
+            <strong>Verified Archives &amp; Updates</strong>
+            Never bypass <code>safe_zip_inspect()</code> or <code>SHA256SUMS.txt</code> checks.
+          </div>
+        </div>
+      </section>
+
+      <!-- 14. Automated Test Suite & HIL -->
+      <section id="testing">
+        <h2>14. Automated Test Suite &amp; HIL Verification</h2>
+        <p><code>./run_tests.sh</code> auto-detects the active Python virtualenv and runs every suite against an isolated temporary <code>AIRLIFT_DATA_DIR</code> so live databases are never touched.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Layer</th><th>Suite / Command</th><th>Coverage</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Security &amp; Transfer</strong></td><td><code>tests/test_security_and_transfer.py</code></td><td>Gatekeeper, ZIP hardening, <code>.airlift-backup</code> crypto, HMAC nudges, zero <code>setInsecure()</code>, icons</td></tr>
+              <tr><td><strong>3-Tier Versioning</strong></td><td><code>tests/test_version_hierarchy.py</code></td><td><code>All Nodes &gt; Fleet &gt; Node</code> cascade &amp; ties, migration, <code>max_allocated_build</code>, <code>AIRLIFT_FORCE_SYNC_MODE</code></td></tr>
+              <tr><td><strong>Wrapper Matrix</strong></td><td><code>tests/test_wrapper_matrix.py</code></td><td>All modes on ESP32 &amp; ESP8266, <code>cloud_*</code> clearing, <code>g_api_base</code> fallback, rollback-safe boot log</td></tr>
+              <tr><td><strong>Virtual ESP32</strong></td><td><code>tests/test_virtual_esp32.py</code></td><td>Flask <code>test_client()</code> OTA lifecycle: Bearer auth, Host rewrite, SHA-256 rejection, boot confirm</td></tr>
+              <tr><td><strong>Compile Matrix</strong></td><td><code>./run_tests.sh --full</code></td><td>Real <code>arduino-cli compile</code> across core ESP32 presets + malformed <code>arduino-cli.yaml</code> repair</td></tr>
+              <tr><td><strong>Real Hardware (HIL)</strong></td><td><code>./run_tests.sh --hil</code></td><td>Hands-free ESP32 over USB serial: Provision &rarr; <code>Node &rarr; Fleet &rarr; All Nodes</code> &rarr; Max RAM starvation &amp; recovery</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 15. Packaging & Releases -->
+      <section id="releases">
+        <h2>15. Packaging, Releases &amp; Troubleshooting</h2>
+        <div class="arch-flow" aria-label="Release CI/CD pipeline">
+          <p class="arch-flow-title">Tag-Only Release Pipeline (.github/workflows/release.yml)</p>
+          <div class="arch-pipeline">
+            <div class="arch-step"><strong>Trigger</strong><code>git tag v2.0.3</code></div>
+            <span class="arch-sep" aria-hidden="true">&rarr;</span>
+            <div class="arch-step"><strong>Parallel Builds</strong>Windows <code>.exe</code> &middot; Linux <code>.tar.gz</code> &middot; macOS <code>.zip</code></div>
+            <span class="arch-sep" aria-hidden="true">&rarr;</span>
+            <div class="arch-step"><strong>Publish</strong><code>SHA256SUMS.txt</code> + GitHub Release</div>
+          </div>
+        </div>
+        <ul>
+          <li><strong>Invalid session token:</strong> Reload the desktop window so the <code>fetch()</code> wrapper sends the active <code>SESSION_TOKEN</code>.</li>
+          <li><strong>Linux serial <code>PermissionError</code>:</strong> Add your user to <code>dialout</code> (<code>uucp</code> on Arch) and re-login.</li>
+          <li><strong>Malformed <code>arduino-cli.yaml</code>:</strong> Automatically repaired by <code>repair_arduino_cli_board_urls()</code> (writes separate URL entries instead of comma-joined).</li>
+          <li><strong>SHA-256 mismatch on OTA:</strong> Device safely calls <code>Update.abort()</code> and skips reboot; check Wi-Fi stability and re-deploy.</li>
+        </ul>
+      </section>
+
+      <!-- 16. Glossary -->
+      <section id="glossary">
+        <h2>16. Project Glossary</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Term</th><th>Definition</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>AirLift v5 Runtime</strong></td><td>Modular firmware template (<code>TEMPLATE_VERSION = "5"</code>) with compile-time <code>#if</code> stripping, Core 0 Instant Boot, Deep Sleep RTC tracking, and Pinggy WAN Serial.</td></tr>
+              <tr><td><strong><code>OTA_Wrapped.ino</code></strong></td><td>Auto-generated editable preview merging user <code>setup()</code>/<code>loop()</code> with the v5 Pull-OTA runtime.</td></tr>
+              <tr><td><strong><code>device_token</code></strong></td><td>Per-device <code>dt_&lt;16hex&gt;</code> secret authenticating manifests, downloads, nudges, and serial bridges without broadcasting plaintext.</td></tr>
+              <tr><td><strong><code>SESSION_TOKEN</code></strong></td><td>Per-launch token locking localhost <code>:5050</code> admin routes via <code>X-AirLift-Token</code> / <code>?token=</code>.</td></tr>
+              <tr><td><strong><code>max_allocated_build</code></strong></td><td>Monotonic DB counter preventing published build numbers and R2 binary keys from ever being overwritten.</td></tr>
+              <tr><td><strong><code>.airlift-backup</code></strong></td><td><code>PBKDF2-SHA256</code> (200k iterations) + <code>AES-256-GCM</code> encrypted bundle for offline multi-PC transfer.</td></tr>
+              <tr><td><strong>Make-Before-Break</strong></td><td>Minute-52 Pinggy rollover that authenticates a replacement tunnel (<code>5055</code> &harr; <code>5056</code>) before closing the old one.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout">
+          <strong>Raw Markdown source:</strong> View the full uncondensed reference in <a href="https://github.com/Ramanand-Shirbhate/AirLift-Studio/blob/main/ARCHITECTURE.md" target="_blank" rel="noopener noreferrer">ARCHITECTURE.md on GitHub</a>.
+        </div>
+      </section>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="brand-link" href="/">
+            <img src="/assets/airlift.svg" alt="" width="24" height="24" class="brand-logo">
+            <span class="brand-wordmark">AirLift Studio</span>
+          </a>
+          <p>Copyright &copy; 2026 Ramanand Shirbhate &middot; Built for ESP32 &amp; ESP8266. Cross-platform desktop IDE with modular Pull-OTA.</p>
+        </div>
+
+        <div class="footer-col">
+          <h3>Documentation</h3>
+          <ul>
+            <li><a href="/guide">User Guide</a></li>
+            <li><a href="/architecture">Architecture</a></li>
+            <li><a href="https://github.com/Ramanand-Shirbhate/AirLift-Studio/releases" target="_blank" rel="noopener noreferrer">Releases</a></li>
+            <li><a href="https://github.com/Ramanand-Shirbhate/AirLift-Studio/issues" target="_blank" rel="noopener noreferrer">Issues &amp; Support</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3>Legal</h3>
+          <ul>
+            <li><a href="/privacy">Privacy Policy</a></li>
+            <li><a href="/terms">Terms of Service</a></li>
+            <li><a href="/license">GNU AGPL-3.0 &amp; Trademarks</a></li>
+            <li><a href="https://github.com/Ramanand-Shirbhate/AirLift-Studio/issues" target="_blank" rel="noopener noreferrer">Contact via GitHub Issues</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>AirLift Studio v2.0.3 &middot; Firmware Template v5</span>
+        <span>Zero analytics &middot; Zero ad trackers</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/site.js" defer></script>
+</body>
+</html>

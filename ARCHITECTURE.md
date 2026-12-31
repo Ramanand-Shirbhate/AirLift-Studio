@@ -14,14 +14,16 @@
 4. [Visual System Architecture & Module Dependencies](#4-visual-system-architecture--module-dependencies)
 5. [Repository Structure](#5-repository-structure)
 6. [The 5-Slot Modular Firmware Runtime (Template `v5`)](#6-the-5-slot-modular-firmware-runtime-template-v5)
-7. [Pinggy WAN Serial & Live Status Bridge](#7-pinggy-wan-serial--live-status-bridge)
-8. [OTA Protocol, LAN Discovery & Wireless Serial Security](#8-ota-protocol-lan-discovery--wireless-serial-security)
-9. [Complete Backend API Inventory (Flask — 73 URL Rules)](#9-complete-backend-api-inventory-flask--73-url-rules)
-10. [Complete Cloudflare Worker Route Inventory (`index.js`)](#10-complete-cloudflare-worker-route-inventory-indexjs)
-11. [Storage, Secrets & Offline-Bundled Frontend](#11-storage-secrets--offline-bundled-frontend)
-12. [Security Invariants Contributors Must Never Break](#12-security-invariants-contributors-must-never-break)
-13. [Packaging, Releases & Troubleshooting](#13-packaging-releases--troubleshooting)
-14. [Project Glossary](#14-project-glossary)
+7. [3-Tier Cascading Versioning & Monotonic Build Allocator](#7-3-tier-cascading-versioning--monotonic-build-allocator)
+8. [Pinggy WAN Serial & Live Status Bridge](#8-pinggy-wan-serial--live-status-bridge)
+9. [OTA Protocol, LAN Discovery & Wireless Serial Security](#9-ota-protocol-lan-discovery--wireless-serial-security)
+10. [Complete Backend API Inventory (Flask — 73 URL Rules)](#10-complete-backend-api-inventory-flask--73-url-rules)
+11. [Complete Cloudflare Worker Route Inventory (`index.js`)](#11-complete-cloudflare-worker-route-inventory-indexjs)
+12. [Storage, Secrets & Offline-Bundled Frontend](#12-storage-secrets--offline-bundled-frontend)
+13. [Security Invariants Contributors Must Never Break](#13-security-invariants-contributors-must-never-break)
+14. [Automated Test Suite & HIL Hardware Verification](#14-automated-test-suite--hil-hardware-verification)
+15. [Packaging, Releases & Troubleshooting](#15-packaging-releases--troubleshooting)
+16. [Project Glossary](#16-project-glossary)
 
 ---
 
@@ -73,9 +75,9 @@ $env:AIRLIFT_DATA_DIR = "$env:TEMP\airlift_dev"; python app.py
 `tests/test_security_and_transfer.py` automatically isolates itself into a fresh temporary `AIRLIFT_DATA_DIR` before importing `app`, so running tests never mutates your real user databases.
 
 ```bash
-python -W error::SyntaxWarning -m py_compile app.py AirLift-Installer.py backend/*.py backend/routes/*.py
-node --check index.js
-python tests/test_security_and_transfer.py
+./run_tests.sh         # py_compile + security, 3-tier version hierarchy, wrapper matrix & Virtual ESP32
+./run_tests.sh --full  # adds arduino-cli compile matrix for core ESP32 presets
+./run_tests.sh --hil   # hands-free real ESP32 Hardware-in-the-Loop runner (LAN default or --mode cloud)
 ```
 
 *(On Windows without an activated venv, run `venv\Scripts\python.exe tests\test_security_and_transfer.py`.)*
@@ -118,7 +120,7 @@ python tests/test_security_and_transfer.py
 | **Secret Storage** | OS `keyring` (`"AirLiftStudio"`) → Windows DPAPI `secrets.bin` / POSIX `chmod 0600` `secrets.json` |
 | **LocalStorage Secrets** | **None.** `settings_auth.js` explicitly deletes legacy `wifey_pass` from `localStorage`. |
 | **Writable Data Dir** | Win: `%LOCALAPPDATA%\AirLiftStudio` • macOS: `~/Library/Application Support/AirLiftStudio` • Linux: `$XDG_DATA_HOME/AirLiftStudio` |
-| **Automated Tests** | `tests/test_security_and_transfer.py` (isolated via `AIRLIFT_DATA_DIR`) |
+| **Automated Tests** | `./run_tests.sh` (`test_security_and_transfer`, `test_version_hierarchy`, `test_wrapper_matrix`, `test_virtual_esp32`), `--full` (`test_compile_matrix`), `--hil` (`hil_runner.py`) |
 
 ---
 
@@ -337,7 +339,33 @@ AirLift-Studio/
 
 ---
 
-## 7. Pinggy WAN Serial & Live Status Bridge
+## 7. 3-Tier Cascading Versioning & Monotonic Build Allocator
+
+AirLift Studio resolves OTA firmware targets across three tiers while preserving `"DefaultFleet"` as the internal storage key and Cloudflare Worker path segment for zero-downtime compatibility:
+
+| Tier | Display Label | Internal Key / Manifest Path | Cascade Scope on Deploy |
+| --- | --- | --- | --- |
+| **1. Global** | **All Nodes** | `DefaultFleet` (`/users/<slot>/DefaultFleet/manifest.json`) | Updates **All Nodes**, **every custom fleet**, and **every node** (and syncs their cloud manifests). |
+| **2. Fleet** | `<FleetName>` | `<FleetName>` (`/users/<slot>/<FleetName>/manifest.json`) | Updates **this fleet** and **every node in this fleet**. Leaves `All Nodes` and other fleets untouched. |
+| **3. Node** | `<device_id>` | `/users/<slot>/devices/<device_id>/manifest.json` | Updates **only the targeted node(s)**. Leaves `All Nodes` and fleets untouched. |
+
+### Effective Target Resolution & Tie-Breaking
+- **Rule:** Highest build integer wins. On a tie for highest, the broader tier wins: **`All Nodes > Fleet > Node`**.
+- **Backend:** `DatabaseManager.resolve_effective_target(fleet_id, device_id)` evaluates `All Nodes -> Custom Fleet -> Node` and replaces the winner only on strict `candidate_build > best_build`.
+- **Firmware (ESP32 & ESP8266):** `airlift_check_ota()` polls in strict order **LAN (`server_override` or stored `g_api_base`/`g_ee.api_base`, 3s timeout) → All Nodes (`cloud_global`, 8s) → Fleet (`cloud_fl`, 8s) → Node (`cloud_dev`, 8s)**, replacing the winner only on strict `tb > best_tb`.
+- **Stale Manifest Prevention:** `AIRLIFT_FORCE_IDENTITY` clears `cloud_global`, `cloud_fl`, and `cloud_dev` in NVS/EEPROM whenever provisioning emits empty URLs (such as LAN-only mode or `DefaultFleet`).
+
+### Strictly Monotonic `max_allocated_build` Allocator
+- `airlift_db.json` tracks a monotonic integer `max_allocated_build` (floor `100`), preserved across cloud state recovery and ratcheted on load from all fleet `target_build`s and device `current_build` / `target_build` / `custom_build_override` values.
+- Re-provisioning a board (`register_or_update_device()`) ratchets `max_allocated_build` **before** resetting that node's build, and every deploy includes `max_allocated_build + 1` and bumps `max_allocated_build` immediately. Published build numbers and R2 binary keys (`firmware_b<N>.bin`) are never overwritten.
+
+### Offline 100% Max RAM & Instant Boot Modes
+- **Instant Boot (`AIRLIFT_INSTANT_BOOT = 1`):** Dual-core ESP32 targets spawn a temporary FreeRTOS check task on **Core 0** (`12 KB` stack) so user `setup()`/`loop()` begin with zero Wi-Fi lag.
+- **100% Max RAM (`AIRLIFT_INSTANT_BOOT = 0`):** Runs the OTA check cleanly at fresh-boot peak heap before `setup()` line 1, uses a safe `1024`-byte stack buffer during `airlift_flash_with_sha256()`, and shuts Wi-Fi off completely after the check so 100% of user runtime RAM stays free.
+
+---
+
+## 8. Pinggy WAN Serial & Live Status Bridge
 
 `backend/pinggy_mgr.py` provides zero-signup outbound WAN Serial and live status monitoring **without ever exposing Flask port `5050`**.
 
@@ -382,19 +410,20 @@ sequenceDiagram
 
 ---
 
-## 8. OTA Protocol, LAN Discovery & Wireless Serial Security
+## 9. OTA Protocol, LAN Discovery & Wireless Serial Security
 
 ![OTA Packet Flow](docs/assets/ota-packet-flow.svg)
 
-- **Hashed UDP `:53535` Beacons:** Boards broadcast `{"v":4,"device_id":"...","token_hash":"<sha256('beacon:'+device_token)>","ip":"...","build":100,"tcp":2323}`. Raw `device_token` values **never** appear on Wi-Fi.
+- **Hashed UDP `:53535` Beacons:** Boards broadcast `{"v":5,"device_id":"...","token_hash":"<sha256('beacon:'+device_token)>","ip":"...","build":100,"tcp":2323}`. Raw `device_token` values **never** appear on Wi-Fi.
 - **HMAC-SHA256 Signed Dynamic-IP Nudges:** `nudge_devices()` embeds the deploying PC's live LAN IP (`get_primary_lan_ip()`), a random 16-hex `nonce`, and `sig = hmac_sha256(device_token, "check_update|device_id|server|nonce")`. Boards verify in constant time, reject replayed nonces (8-entry ring buffer), verify `server` is `http://` targeting a private RFC1918 IPv4 (`10.*`, `172.16-31.*`, `192.168.*`), and pull immediately.
-- **Pinned TLS & Streaming SHA-256:** When `AIRLIFT_HAS_TLS == 1`, boards sync NTP (`pool.ntp.org`, `time.cloudflare.com`), pin `GTS Root R4`, `ISRG Root X1`, and `DigiCert Global Root G2` (`setCACert` on ESP32; `BearSSL::X509List` on ESP8266), send `Authorization: Bearer <device_token>`, and hash chunks on the fly during `Update.write()`. Any mismatch calls `Update.abort()` and skips reboot.
-- **Rollback Cancellation:** Verified flashes record `pending_build` in NVS (`"airlift_prefs"`) or EEPROM (`AL40` + `FNV-1a` checksum). On boot success, ESP32 calls `esp_ota_mark_app_valid_cancel_rollback()` and posts `POST /api/device/notify_flash`.
+- **Periodic LAN Fallback (`g_api_base` / `g_ee.api_base`):** When UDP broadcasts are blocked by hotspot AP/client isolation, `airlift_check_ota()` falls back to the stored LAN server base URL (`3000 ms` timeout on `http://` LAN URLs, `8000 ms` on `https://` Cloud URLs) so remote boards fail over to Cloud manifests quickly.
+- **Pinned TLS, Progress Diagnostics & Streaming SHA-256:** When `AIRLIFT_HAS_TLS == 1`, boards sync NTP (`pool.ntp.org`, `time.cloudflare.com`), pin `GTS Root R4`, `ISRG Root X1`, and `DigiCert Global Root G2` (`setCACert` on ESP32; `BearSSL::X509List` on ESP8266; zero `setInsecure()`), send `Authorization: Bearer <device_token>`, log labeled tier status and 25% download progress using a `1024`-byte stack buffer (`30s` HTTP timeout, `20s` read-stall timeout), and hash chunks on the fly during `Update.write()`. Any mismatch calls `Update.abort()` and skips reboot.
+- **Rollback-Safe Boot Confirmation:** Verified flashes record `pending_build` in NVS (`"airlift_prefs"`) or EEPROM (`AL51` + `FNV-1a` checksum). `airlift_running_build()` inspects `esp_ota_get_state_partition()` on ESP32 (without marking the app valid prematurely): it reports `pending_build` while `ESP_OTA_IMG_PENDING_VERIFY` and clears failed `pending_build` if the bootloader rolled back to `ESP_OTA_IMG_VALID`. Only after Wi-Fi/boot confirmation does ESP32 call `esp_ota_mark_app_valid_cancel_rollback()` and post `POST /api/device/notify_flash`.
 - **LAN Wireless Serial (`TCP :2323`):** Sends `AIRLIFT_CHALLENGE <16-hex nonce>\n`; client must respond within 3s with `AIRLIFT_AUTH <hmac_sha256(device_token, "wserial:" + nonce)>\n` to receive `AIRLIFT_OK\n`.
 
 ---
 
-## 9. Complete Backend API Inventory (Flask — 73 URL Rules)
+## 10. Complete Backend API Inventory (Flask — 73 URL Rules)
 
 Every route is locked by `backend/security.py` (`@before_request`) unless noted as LAN Device-Facing or Loopback-Only Public.
 
@@ -430,7 +459,7 @@ Every route is locked by `backend/security.py` (`@before_request`) unless noted 
 
 ---
 
-## 10. Complete Cloudflare Worker Route Inventory (`index.js`)
+## 11. Complete Cloudflare Worker Route Inventory (`index.js`)
 
 | Route | Method(s) | Auth | Purpose |
 | --- | --- | --- | --- |
@@ -452,7 +481,7 @@ Every route is locked by `backend/security.py` (`@before_request`) unless noted 
 
 ---
 
-## 11. Storage, Secrets & Offline-Bundled Frontend
+## 12. Storage, Secrets & Offline-Bundled Frontend
 
 ![Data Storage Map](docs/assets/data-storage-map.svg)
 
@@ -468,7 +497,7 @@ Every route is locked by `backend/security.py` (`@before_request`) unless noted 
 
 ---
 
-## 12. Security Invariants Contributors Must Never Break
+## 13. Security Invariants Contributors Must Never Break
 
 1. **Zero `setInsecure()` anywhere in firmware templates:** Both `MASTER_CPP_TEMPLATE` and `ESP8266_CPP_TEMPLATE` must validate TLS certificates against `WIFEY_ROOT_CA_BUNDLE` with NTP sync. Enforced automatically by `test_template_version_and_no_setinsecure`.
 2. **Zero wildcard CORS in `index.js`:** Never add `Access-Control-Allow-Origin: *` to Worker responses; desktop calls originate natively outside browser CORS.
@@ -481,7 +510,22 @@ Every route is locked by `backend/security.py` (`@before_request`) unless noted 
 
 ---
 
-## 13. Packaging, Releases & Troubleshooting
+## 14. Automated Test Suite & HIL Hardware Verification
+
+AirLift Studio ships a multi-layer automated test suite orchestrated by `./run_tests.sh` (auto-detects the active Python virtualenv and isolates data via temporary `AIRLIFT_DATA_DIR`):
+
+| Layer | Suite / Command | What It Verifies |
+| --- | --- | --- |
+| **Static & Security** | `py_compile` + `tests/test_security_and_transfer.py` | Gatekeeper loopback + `SESSION_TOKEN`, ZIP traversal hardening, encrypted `.airlift-backup` round-trip, HMAC nudges, zero `setInsecure()`, desktop icon integrity |
+| **3-Tier Versioning** | `tests/test_version_hierarchy.py` | `All Nodes > Fleet > Node` cascade & tie-breakers, legacy override migration, `max_allocated_build` monotonicity across re-provision resets, `AIRLIFT_FORCE_SYNC_MODE` override |
+| **Wrapper Matrix** | `tests/test_wrapper_matrix.py` | ESP32 & ESP8266 code generation across Provisioning, Online, Offline Max RAM, Offline Instant Boot, Deep Sleep, LAN-only, Cloud-only; `cloud_*` clearing, `g_api_base` fallback, rollback-safe boot logging, pre-flight warnings |
+| **Virtual ESP32** | `tests/test_virtual_esp32.py` | End-to-end Flask `test_client()` simulation of Bearer auth, manifest tie-breaks, non-loopback `Host` rewrite, SHA-256 rejection of corrupted binaries, and `/api/device/notify_flash` |
+| **Compile Matrix** | `./run_tests.sh --full` (`tests/test_compile_matrix.py`) | Real `arduino-cli compile` on core ESP32 presets plus `find_arduino_cli()` and comma-joined `arduino-cli.yaml` repair tests |
+| **Hardware-in-the-Loop** | `./run_tests.sh --hil` (`tests/hil_runner.py`) | Hands-free real ESP32 over USB serial: Stage 1 provision, Stage 2a/2b/2c (`Node -> Fleet -> All Nodes`, `--include-all-nodes`), Stage 3a/3b Offline 100% Max RAM heap starvation & auto-recovery, live `[AirLift]` streaming, brownout/crash detection, and redacted `/tmp/airlift_hil_*.log` capture |
+
+---
+
+## 15. Packaging, Releases & Troubleshooting
 
 ### Cross-Platform Release Pipeline (`.github/workflows/release.yml`)
 
@@ -507,7 +551,7 @@ flowchart LR
 
 ---
 
-## 14. Project Glossary
+## 16. Project Glossary
 
 | Term | Meaning in AirLift Studio |
 | --- | --- |

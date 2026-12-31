@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 340" width="1120" height="340" font-family="Segoe UI, Inter, Arial, sans-serif">
+  <defs>
+    <style>
+      .bg { fill: #0e1015; }
+      .card { fill: #181c24; stroke: #313847; stroke-width: 1.5; rx: 8; }
+      .card-teal { fill: #10252a; stroke: #00b4b6; stroke-width: 1.5; rx: 8; }
+      .hdr { fill: #2dd4bf; font-size: 12px; font-weight: 700; }
+      .item { fill: #cbd5e1; font-size: 10.5px; font-family: JetBrains Mono, Consolas, monospace; }
+      .note { fill: #8b93a7; font-size: 10px; }
+    </style>
+  </defs>
+  <rect class="bg" width="1120" height="340"/>
+  <text x="560" y="32" fill="#e6e9f0" font-size="16" font-weight="700" text-anchor="middle">AirLift Studio v2.0.3 (Template v5) — Storage, Secrets &amp; Read-Only Bundle Layout</text>
+
+  <!-- Column 1: Read-only bundle -->
+  <rect class="card" x="28" y="58" width="248" height="248"/>
+  <text class="hdr" x="46" y="84">APP_DIR / _MEIPASS (Read-Only)</text>
+  <text class="item" x="46" y="110">AirLift_Studio.exe / .app</text>
+  <text class="item" x="46" y="130">frontend/templates/</text>
+  <text class="item" x="46" y="150">frontend/static/css/</text>
+  <text class="item" x="46" y="170">frontend/static/js/</text>
+  <text class="item" x="46" y="190">frontend/static/icons/</text>
+  <text class="item" x="46" y="210">frontend/static/vendor/</text>
+  <text class="note" x="46" y="246">Resolved via resource_path().</text>
+  <text class="note" x="46" y="264">Safe under PyInstaller --onefile.</text>
+
+  <!-- Column 2: Writable DATA_DIR -->
+  <rect class="card-teal" x="304" y="58" width="380" height="248"/>
+  <text class="hdr" x="322" y="84">DATA_DIR (OS-Standard Writable)</text>
+  <text class="note" x="322" y="102">Win: %LOCALAPPDATA%\AirLiftStudio</text>
+  <text class="note" x="322" y="116">macOS: ~/Library/Application Support/AirLiftStudio</text>
+  <text class="note" x="322" y="130">Linux: $XDG_DATA_HOME/AirLiftStudio</text>
+  <text class="item" x="322" y="156">airlift_db.json (no OAuth tokens)</text>
+  <text class="item" x="322" y="174">airlift_prefs.json (no wifi_pass)</text>
+  <text class="item" x="322" y="192">.env (optional overrides)</text>
+  <text class="item" x="322" y="210">build_cache/  core_cache/  bin/</text>
+  <text class="item" x="322" y="228">firmware_storage/{output,verified_bins,lan_firmware}</text>
+  <text class="item" x="322" y="246">sketch_source/AirLiftSketch/</text>
+  <text class="item" x="322" y="264">cloud_vault/  webview_data/  updates/</text>
+  <text class="note" x="322" y="290">One-time auto-migration from legacy APP_DIR files.</text>
+
+  <!-- Column 3: Encrypted Secrets & Cloud -->
+  <rect class="card" x="712" y="58" width="380" height="118"/>
+  <text class="hdr" x="730" y="84">Encrypted Secret Vault (backend/secrets.py)</text>
+  <text class="item" x="730" y="108">Primary: OS keyring ("AirLiftStudio")</text>
+  <text class="note" x="730" y="128">Fallback Win: DPAPI DATA_DIR/secrets.bin</text>
+  <text class="note" x="730" y="144">Fallback POSIX: DATA_DIR/secrets.json (chmod 0600)</text>
+  <text class="note" x="730" y="160">Stores: oauth_id_token, oauth_refresh_token, wifi_pass</text>
+
+  <rect class="card" x="712" y="188" width="380" height="118"/>
+  <text class="hdr" x="730" y="214">Cloudflare R2 ("wifey-firmware")</text>
+  <text class="item" x="730" y="238">users/&lt;slot&gt;/airlift_db.json</text>
+  <text class="item" x="730" y="256">users/&lt;email&gt;_collab/airlift_db.json</text>
+  <text class="item" x="730" y="274">users/&lt;slot&gt;/&lt;fleet&gt;/firmware_bN.bin + manifest.json</text>
+  <text class="note" x="730" y="294">Authenticated Bearer GET/HEAD only. No Wi-Fi passwords.</text>
+</svg>
