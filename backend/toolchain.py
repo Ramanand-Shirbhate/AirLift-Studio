@@ -39,7 +39,79 @@ from backend.state import BUILD_LOCK, LAST_BUILD, LAST_BUILD_FILE, SETUP_LOCK, S
 from backend.storage import prefs
 from backend.wrapper import apply_ota_partition, generate_wrapped_code, get_board_build_dir
 
+ESP32_INDEX_URL = "https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json"
+ESP8266_INDEX_URL = "https://arduino.esp8266.com/stable/package_esp8266com_index.json"
+BOARD_MANAGER_URLS = (ESP32_INDEX_URL, ESP8266_INDEX_URL)
+_BOARD_URLS_CHECKED = False
+
+
+def repair_arduino_cli_board_urls(cli_executable=None, config_path=None, run_update_index=True, force=False):
+    """Repairs legacy comma-joined board_manager.additional_urls in arduino-cli.yaml (idempotent)."""
+    global _BOARD_URLS_CHECKED
+    if not force and config_path is None and _BOARD_URLS_CHECKED:
+        return False
+
+    yaml_path = config_path or os.path.expanduser("~/.arduino15/arduino-cli.yaml")
+    if not os.path.isfile(yaml_path):
+        if config_path is None:
+            _BOARD_URLS_CHECKED = True
+        return False
+    try:
+        with open(yaml_path, "r", encoding="utf-8") as f:
+            content = f.read()
+    except OSError:
+        return False
+
+    if not re.search(r"https?://[^\s'\",]+,https?://", content):
+        if config_path is None:
+            _BOARD_URLS_CHECKED = True
+        return False
+
+    cli = cli_executable or find_arduino_cli()
+    if not cli:
+        return False
+    try:
+        res = subprocess.run(
+            [cli, "config", "set", "board_manager.additional_urls", *BOARD_MANAGER_URLS],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            **subprocess_kwargs(),
+        )
+        if res.returncode != 0:
+            return False
+        if run_update_index:
+            subprocess.run(
+                [cli, "core", "update-index"],
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                **subprocess_kwargs(),
+            )
+        if config_path is None:
+            _BOARD_URLS_CHECKED = True
+        return True
+    except Exception:
+        return False
+
 def find_arduino_cli():
+    env_cli = (os.environ.get("AIRLIFT_ARDUINO_CLI") or "").strip()
+    if env_cli and os.path.isfile(env_cli) and os.access(env_cli, os.X_OK):
+        return env_cli
+
+    exe_name = "arduino-cli.exe" if os.name == "nt" else "arduino-cli"
+    candidates = [os.path.join(DATA_DIR, "bin", exe_name)]
+    if os.name == "nt":
+        local_app = os.environ.get("LOCALAPPDATA", "")
+        if local_app:
+            candidates.append(os.path.join(local_app, "AirLiftStudio", "bin", exe_name))
+    else:
+        candidates.append(os.path.expanduser("~/.local/share/AirLiftStudio/bin/arduino-cli"))
+
+    for cand in candidates:
+        if cand and os.path.isfile(cand) and (os.name == "nt" or os.access(cand, os.X_OK)):
+            return cand
+
+    which_cli = shutil.which("arduino-cli")
+    if which_cli and os.path.isfile(which_cli):
+        return which_cli
+
     return _platform_find_arduino_cli(extra_dirs=[APP_DIR, os.path.join(DATA_DIR, "bin")])
 
 
@@ -335,10 +407,14 @@ def setup_environment_thread():
             start_warmup()
             return
 
-        # Configure ESP32 & ESP8266 Board Managers
+        # Configure ESP32 & ESP8266 Board Managers (separate args — never comma-joined)
         SETUP_STATE["stage"] = "Configuring Board Managers..."
-        subprocess.run([cli_executable, "config", "init"], capture_output=True, **subprocess_kwargs()) 
-        subprocess.run([cli_executable, "config", "set", "board_manager.additional_urls", "https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json,https://arduino.esp8266.com/stable/package_esp8266com_index.json"], capture_output=True, **subprocess_kwargs())
+        subprocess.run([cli_executable, "config", "init"], capture_output=True, **subprocess_kwargs())
+        subprocess.run(
+            [cli_executable, "config", "set", "board_manager.additional_urls", *BOARD_MANAGER_URLS],
+            capture_output=True, **subprocess_kwargs(),
+        )
+        repair_arduino_cli_board_urls(cli_executable=cli_executable, run_update_index=False, force=True)
         
         SETUP_STATE["stage"] = "Updating Arduino Core Index..."
         idx_res = subprocess.run([cli_executable, "core", "update-index"], capture_output=True, text=True, encoding='utf-8', errors='replace', **subprocess_kwargs())

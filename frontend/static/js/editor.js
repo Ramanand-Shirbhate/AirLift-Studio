@@ -1275,11 +1275,12 @@
         }
 
         function applyRuntimePreset(name) {
+            const isCloudSync = (typeof currentSyncMode === 'undefined') || currentSyncMode !== 'lan';
             const presets = {
                 max_ram_offline: {
                     connectivity_mode: 'offline', offline_boot_mode: 'max_ram',
-                    ping_mode: 'none', ping_value: 30, ping_unit: 'seconds',
-                    deep_sleep: false, enable_lan_ota: true, enable_cloud_ota: false,
+                    ping_mode: 'interval', ping_value: 1, ping_unit: 'hours',
+                    deep_sleep: false, enable_lan_ota: true, enable_cloud_ota: isCloudSync,
                     enable_lan_serial: false, enable_wan_serial: false, led_enabled: true, led_pin: 'auto'
                 },
                 deep_sleep_monthly: {

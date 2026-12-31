@@ -25,6 +25,7 @@ from backend.toolchain import (
     find_arduino_cli,
     get_current_binary,
     register_verified,
+    repair_arduino_cli_board_urls,
     validate_firmware_image,
     write_sketch_if_changed,
 )
@@ -100,6 +101,7 @@ def compile_stream_route():
         if not cli_path:
             yield "[Build] [ERROR] Arduino CLI executable was not found on this machine.\n"
             return
+        repair_arduino_cli_board_urls(cli_path)
 
         if WARMUP_STATE["state"] == "running":
             yield "[Build] Toolchain warm-up is still preloading libraries - your build starts right after it.\n"
@@ -239,7 +241,11 @@ def flash_stream_route():
     if not device_token:
         device_token = f"dt_{secrets.token_hex(8)}"
 
-    initial_build = 100
+    try:
+        raw_ib = data.get('initial_build', 100)
+        initial_build = max(100, int(raw_ib)) if raw_ib not in (None, '') and not isinstance(raw_ib, bool) else 100
+    except (TypeError, ValueError):
+        initial_build = 100
 
     def generate():
         close_serial_connection()
@@ -249,15 +255,19 @@ def flash_stream_route():
         if not cli_path:
             yield "[Hardware] [ERROR] Arduino CLI not found.\n"
             return
+        repair_arduino_cli_board_urls(cli_path)
         if not port:
             yield "[Hardware] [ERROR] No COM port selected!\n"
             return
 
         opts = get_wrapper_options({"net_mode": "sta"})
+        prov_rc = dict(opts.get("runtime_config") or {})
+        prov_rc["connectivity_mode"] = "online"
         full_code = generate_wrapped_code(
             data.get('ssid', ''), data.get('pass', ''), data.get('api_url'), "", PROV_USER_CODE,
             build_num=initial_build, device_token=device_token, opts=opts,
-            provision=True, device_id=device_id, fleet_id=fleet_id, fqbn=fqbn)
+            provision=True, device_id=device_id, fleet_id=fleet_id, fqbn=fqbn,
+            runtime_config=prov_rc)
 
         yield f"[System] Generated device token: {device_token}\n"
         yield f"[System] Stamping initial firmware build: #{initial_build}\n"

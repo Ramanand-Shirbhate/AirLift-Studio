@@ -160,17 +160,30 @@ def activate_cloud_sync_now(reason="startup"):
         print(f"[Cloud Sync] Initial sync error: {e}")
 
 
-def build_cloud_manifest_urls(fleet_id, device_id=None, owner_slot=None, owner_email=None):
-    """Returns (fleet_manifest_url, device_manifest_url) on Cloudflare Worker, or ('', '') if unavailable."""
+def build_cloud_manifest_tiers(fleet_id, device_id=None, owner_slot=None, owner_email=None):
+    """Returns (global_url, custom_fleet_url, device_url) for 3-tier OTA polling: All Nodes > Fleet > Node."""
     if not config.WORKER_BASE_URL:
-        return "", ""
+        return "", "", ""
     slot = get_active_cloud_slot(owner_slot=owner_slot, owner_email=owner_email)
     if not slot:
-        return "", ""
+        return "", "", ""
     base = config.WORKER_BASE_URL.rstrip("/")
-    fleet_url = f"{base}/users/{slot}/{safe_name(fleet_id or 'DefaultFleet')}/manifest.json"
+    global_url = f"{base}/users/{slot}/DefaultFleet/manifest.json"
+    eff_fleet = str(fleet_id or "DefaultFleet").strip() or "DefaultFleet"
+    if eff_fleet == "DefaultFleet" or eff_fleet.lower() == "all nodes":
+        fleet_url = ""
+    else:
+        fleet_url = f"{base}/users/{slot}/{safe_name(eff_fleet)}/manifest.json"
     dev_url = f"{base}/users/{slot}/devices/{safe_name(device_id)}/manifest.json" if device_id else ""
-    return fleet_url, dev_url
+    return global_url, fleet_url, dev_url
+
+
+def build_cloud_manifest_urls(fleet_id, device_id=None, owner_slot=None, owner_email=None):
+    """Returns (fleet_manifest_url, device_manifest_url) on Cloudflare Worker, or ('', '') if unavailable."""
+    global_url, fleet_url, dev_url = build_cloud_manifest_tiers(
+        fleet_id, device_id=device_id, owner_slot=owner_slot, owner_email=owner_email
+    )
+    return (fleet_url or global_url), dev_url
 
 def push_cloud_manifest_update(fleet_id, target_build=0, download_url="", device_id=None,
                                owner_slot=None, owner_email=None, clear=False, id_token=None):
@@ -178,9 +191,9 @@ def push_cloud_manifest_update(fleet_id, target_build=0, download_url="", device
     if not config.WORKER_BASE_URL:
         return False
     prof = db.get_user_profile()
-    # In explicit LAN mode, serve firmware directly from the local LAN server without cloud upload.
+    # In explicit LAN mode, skip cloud manifest push cleanly (firmware is served directly over LAN).
     if not owner_slot and get_sync_mode() == "lan":
-        return lan_firmware_url(lan_name)
+        return False
 
     token = get_valid_id_token(id_token)
     if not (token or prof.get("google_sub") or prof.get("email")):
@@ -283,7 +296,12 @@ def safe_name(value):
     return re.sub(r'[^A-Za-z0-9_.-]', '_', str(value))[:64] or "x"
 
 def lan_firmware_url(filename):
-    return f"http://{get_local_ip()}:5050/api/lan/firmware/{filename}"
+    raw_port = (os.environ.get("AIRLIFT_PORT") or "").strip()
+    try:
+        port = int(raw_port) if raw_port else int(getattr(config, "APP_PORT", 5050) or 5050)
+    except ValueError:
+        port = int(getattr(config, "APP_PORT", 5050) or 5050)
+    return f"http://{get_local_ip()}:{port}/api/lan/firmware/{filename}"
 
 def prune_lan_firmware(keep=16):
     try:
@@ -338,7 +356,7 @@ def upload_firmware_to_cloud(fleet_id, binary_bytes, build_num, id_token=None,
                 headers = build_cloud_headers(token, extra_hdrs)
                 files = {"file": (f"{safe_name(fleet_id)}_build_{build_num}.bin", binary_bytes, "application/octet-stream")}
                 data = {"fleet": safe_name(fleet_id), "build": str(build_num)}
-                resp = CLOUD_SESSION.post(worker_upload_url, headers=headers, files=files, data=data, timeout=(8.0, 45.0))
+                resp = CLOUD_SESSION.post(worker_upload_url, headers=headers, files=files, data=data, timeout=(10.0, 90.0))
                 if resp.status_code in (200, 201):
                     res_json = resp.json()
                     url = res_json.get("download_url") or res_json.get("url")
@@ -352,6 +370,11 @@ def upload_firmware_to_cloud(fleet_id, binary_bytes, build_num, id_token=None,
                 print(f"[Worker] Upload attempt {attempt + 1}/3 error: {e}")
             if attempt < 2:
                 time.sleep(0.8 * (2 ** attempt))
+    else:
+        if not config.WORKER_BASE_URL:
+            print("[Worker] Upload skipped: WORKER_BASE_URL not configured")
+        elif not has_user:
+            print("[Worker] Upload skipped: no signed-in cloud user identity")
 
     # 2. Direct Cloudflare R2 S3 fallback (with adaptive retries + static manifest.json write)
     if config.R2_ACCOUNT_ID and config.R2_ACCESS_KEY and config.R2_SECRET_KEY:
@@ -692,6 +715,12 @@ def recover_account_state_from_cloud(google_sub, email, id_token="", clear_previ
         for remote in (remote_by_sub, remote_by_email):
             if not isinstance(remote, dict):
                 continue
+            try:
+                rem_max = int(remote.get("max_allocated_build") or 100)
+                if rem_max > int(db._data.get("max_allocated_build") or 100):
+                    db._data["max_allocated_build"] = rem_max
+            except (TypeError, ValueError):
+                pass
             # Merge manifests (fleets)
             for fl_name, fl_data in (remote.get("manifest") or {}).items():
                 if not isinstance(fl_data, dict):
@@ -718,6 +747,34 @@ def recover_account_state_from_cloud(google_sub, email, id_token="", clear_previ
                         merged.update(dev_data)
                         merged["current_build"] = max(int(local_dev.get("current_build", 100)), int(dev_data.get("current_build", 100)))
                         db._data["devices"][dev_id] = merged
+        # Never let a stale remote device override shadow a higher merged global/fleet target_build
+        global_tb = 100
+        try:
+            global_tb = max(100, int((db._data.get("manifest", {}).get("DefaultFleet") or {}).get("target_build", 100)))
+        except (TypeError, ValueError):
+            global_tb = 100
+        for dev_data in db._data.get("devices", {}).values():
+            if not isinstance(dev_data, dict):
+                continue
+            try:
+                fl_tb = int(db._data.get("manifest", {}).get(dev_data.get("fleet"), {}).get("target_build", 100))
+            except (TypeError, ValueError):
+                fl_tb = 100
+            floor_tb = max(global_tb, fl_tb)
+            # Keep target_build monotonic with legacy custom_build_override if missing
+            if "target_build" not in dev_data or dev_data.get("target_build") is None:
+                try:
+                    dev_data["target_build"] = max(100, int(dev_data.get("custom_build_override") or 100))
+                except (TypeError, ValueError):
+                    dev_data["target_build"] = 100
+            ov = dev_data.get("custom_build_override")
+            if ov is not None and not isinstance(ov, bool):
+                try:
+                    if int(ov) < floor_tb:
+                        dev_data["custom_build_override"] = None
+                        dev_data["custom_firmware_url"] = None
+                except (TypeError, ValueError):
+                    pass
 
             # Merge collaboration lists by ID
             for key_name, id_field in (
@@ -799,12 +856,29 @@ def poll_collaboration_updates():
                 mtype = mut.get("type")
                 actor = mut.get("actor_email", "collaborator")
                 if mtype == "deploy_fleet":
-                    fl = mut.get("fleet")
+                    fl = mut.get("fleet") or "DefaultFleet"
                     bnum = int(mut.get("target_build", 101))
                     furl = mut.get("firmware_url", "")
-                    db._data.setdefault("manifest", {})[fl] = {"target_build": bnum, "firmware_url": furl}
+                    manifest = db._data.setdefault("manifest", {})
+                    if fl == "DefaultFleet":
+                        manifest["DefaultFleet"] = {"target_build": bnum, "firmware_url": furl}
+                        for fn in list(manifest.keys()):
+                            manifest[fn] = {"target_build": bnum, "firmware_url": furl}
+                        for d in db._data.get("devices", {}).values():
+                            if isinstance(d, dict):
+                                d["target_build"] = bnum
+                                d["custom_firmware_url"] = furl
+                                d["custom_build_override"] = None
+                    else:
+                        manifest[fl] = {"target_build": bnum, "firmware_url": furl}
+                        for d in db._data.get("devices", {}).values():
+                            if isinstance(d, dict) and d.get("fleet") == fl:
+                                d["target_build"] = bnum
+                                d["custom_firmware_url"] = furl
+                                d["custom_build_override"] = None
                     changed_local = True
-                    emit_ui_log(f"🤝 [Collab] {actor} deployed Build #{bnum} to your fleet '{fl}'.")
+                    label_fl = "All Nodes" if fl == "DefaultFleet" else f"your fleet '{fl}'"
+                    emit_ui_log(f"🤝 [Collab] {actor} deployed Build #{bnum} to {label_fl}.")
                     nudge_devices(fleet=fl)
                 elif mtype == "deploy_nodes":
                     bnum = int(mut.get("target_build", 101))
@@ -812,6 +886,7 @@ def poll_collaboration_updates():
                     nids = mut.get("device_ids") or []
                     for did in nids:
                         if did in db._data.get("devices", {}):
+                            db._data["devices"][did]["target_build"] = bnum
                             db._data["devices"][did]["custom_build_override"] = bnum
                             db._data["devices"][did]["custom_firmware_url"] = furl
                     changed_local = True
@@ -1038,14 +1113,30 @@ def push_shared_mutation_to_owner(grant, mutation_dict):
         for sg in db._data.get("shared_with_me", []):
             if isinstance(sg, dict) and sg.get("grant_id") == grant.get("grant_id"):
                 if mut.get("type") == "deploy_fleet":
-                    fl = mut.get("fleet")
-                    sg.setdefault("manifest", {})[fl] = {
-                        "target_build": int(mut.get("target_build", 101)),
-                        "firmware_url": mut.get("firmware_url", "")
-                    }
+                    fl = mut.get("fleet") or "DefaultFleet"
+                    bnum = int(mut.get("target_build", 101))
+                    furl = mut.get("firmware_url", "")
+                    s_man = sg.setdefault("manifest", {})
+                    if fl == "DefaultFleet":
+                        s_man["DefaultFleet"] = {"target_build": bnum, "firmware_url": furl}
+                        for fn in list(s_man.keys()):
+                            s_man[fn] = {"target_build": bnum, "firmware_url": furl}
+                        for d in (sg.get("devices") or {}).values():
+                            if isinstance(d, dict):
+                                d["target_build"] = bnum
+                                d["custom_firmware_url"] = furl
+                                d["custom_build_override"] = None
+                    else:
+                        s_man[fl] = {"target_build": bnum, "firmware_url": furl}
+                        for d in (sg.get("devices") or {}).values():
+                            if isinstance(d, dict) and d.get("fleet") == fl:
+                                d["target_build"] = bnum
+                                d["custom_firmware_url"] = furl
+                                d["custom_build_override"] = None
                 elif mut.get("type") == "deploy_nodes":
                     for did in (mut.get("device_ids") or []):
                         if did in (sg.get("devices") or {}):
+                            sg["devices"][did]["target_build"] = int(mut.get("target_build", 101))
                             sg["devices"][did]["custom_build_override"] = int(mut.get("target_build", 101))
                             sg["devices"][did]["custom_firmware_url"] = mut.get("firmware_url", "")
     db.save(sync_cloud=False)

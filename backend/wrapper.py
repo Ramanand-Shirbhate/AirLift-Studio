@@ -13,7 +13,12 @@ from backend.config import (
     TEMPLATE_VERSION,
 )
 from backend.ota_templates import ESP8266_CPP_TEMPLATE, MASTER_CPP_TEMPLATE
-from backend.storage import prefs
+from backend.storage import get_sync_mode, normalize_fleet_id, prefs
+
+
+def _build_cloud_manifest_tiers(fleet_id, device_id=None, owner_slot=None, owner_email=None):
+    from backend.cloud import build_cloud_manifest_tiers
+    return build_cloud_manifest_tiers(fleet_id, device_id=device_id, owner_slot=owner_slot, owner_email=owner_email)
 
 
 def _build_cloud_manifest_urls(fleet_id, device_id=None, owner_slot=None, owner_email=None):
@@ -254,9 +259,10 @@ def detect_project_connectivity(user_code, extra_files=None, connectivity_mode="
     return {"detected": detected, "effective": effective, "reasons": reasons[:8]}
 
 
-def analyze_wrapper_config(user_code, extra_files=None, runtime_config=None, fqbn=DEFAULT_FQBN):
+def analyze_wrapper_config(user_code, extra_files=None, runtime_config=None, fqbn=DEFAULT_FQBN, sync_mode=None):
     """Returns auto-detection, resolved #define flags, overlap warnings, and footprint tier."""
     cfg = normalize_runtime_config(runtime_config)
+    active_sync_mode = str(sync_mode or get_sync_mode() or "cloud").lower()
     conn = detect_project_connectivity(user_code, extra_files, cfg["connectivity_mode"])
     is_offline = (conn["effective"] == "offline")
     ping_sec = compute_ping_interval_seconds(cfg)
@@ -288,6 +294,10 @@ def analyze_wrapper_config(user_code, extra_files=None, runtime_config=None, fqb
         warnings.append("Offline project shuts Wi-Fi off after OTA checks — WAN Serial (Pinggy) connects only when checking in.")
     if not cfg["enable_lan_ota"] and not cfg["enable_cloud_ota"]:
         warnings.append("Both LAN OTA and Cloud OTA are disabled — board won't pull updates unless WAN Serial triggers a check.")
+    if not cfg["enable_cloud_ota"] and active_sync_mode == "cloud":
+        warnings.append("Cloud OTA is disabled — boards won't pull Cloud builds.")
+    if is_offline and cfg["ping_mode"] == "none":
+        warnings.append("Periodic check is off — boards will only check for updates on power-cycle/reset.")
     if cfg["enable_wan_serial"] and not cfg["enable_cloud_ota"]:
         warnings.append("WAN Serial requires HTTPS/Root CAs to discover Pinggy sessions from Cloud Worker (TLS will be compiled in).")
     if cfg["deep_sleep"] and ping_sec > 0 and ping_sec < 60:
@@ -425,10 +435,13 @@ def generate_wrapped_code(ssid, passw, api_url, topic, user_code, build_num=0, d
     """Builds the final v5 modular .ino with compile-time #if feature stripping."""
     opts = opts or get_wrapper_options()
     cfg = normalize_runtime_config(runtime_config if isinstance(runtime_config, dict) else opts.get("runtime_config"))
+    if provision:
+        # Provisioning bootloader must always stay online for LAN discovery/nudges and Cloud polling
+        cfg["connectivity_mode"] = "online"
     user_code = user_code or ""
     net_mode = detect_net_mode(user_code, opts.get("net_mode"))
     conn = detect_project_connectivity(user_code, extra_files, cfg["connectivity_mode"])
-    is_offline = (conn["effective"] == "offline") and (net_mode == 0)
+    is_offline = (not provision) and (conn["effective"] == "offline") and (net_mode == 0)
 
     ping_sec = compute_ping_interval_seconds(cfg)
     ping_enabled = 1 if (cfg["ping_mode"] == "interval" and ping_sec > 0) else 0
@@ -454,9 +467,11 @@ def generate_wrapped_code(ssid, passw, api_url, topic, user_code, build_num=0, d
     embed_ssid = ssid if should_update_wifi else ""
     embed_pass = passw if should_update_wifi else ""
 
-    target_fleet_for_cloud = ident_fleet or (topic.split("/")[0] if topic and "/" in topic else "DefaultFleet")
+    target_fleet_for_cloud = normalize_fleet_id(ident_fleet or (topic.split("/")[0] if topic and "/" in topic else "DefaultFleet"))
     target_device_for_cloud = ident_device or (topic.split("/")[2] if topic and "/devices/" in topic else None)
-    cloud_fleet_manifest, cloud_dev_manifest = _build_cloud_manifest_urls(target_fleet_for_cloud, target_device_for_cloud)
+    cloud_global_manifest, cloud_fleet_manifest, cloud_dev_manifest = _build_cloud_manifest_tiers(
+        target_fleet_for_cloud, target_device_for_cloud
+    )
 
     values = {
         "AIRLIFT_OFFLINE_PROJECT": "1" if is_offline else "0",
@@ -477,6 +492,7 @@ def generate_wrapped_code(ssid, passw, api_url, topic, user_code, build_num=0, d
         "WIFI_PASS": cpp_str(embed_pass),
         "UPDATE_WIFI": "1" if should_update_wifi else "0",
         "API_BASE_URL": cpp_str(_resolve_api_url(api_url)),
+        "CLOUD_GLOBAL_MANIFEST_URL": cpp_str(cloud_global_manifest),
         "CLOUD_MANIFEST_URL": cpp_str(cloud_fleet_manifest),
         "CLOUD_DEVICE_MANIFEST_URL": cpp_str(cloud_dev_manifest),
         "FLEET_ID": cpp_str(ident_fleet),

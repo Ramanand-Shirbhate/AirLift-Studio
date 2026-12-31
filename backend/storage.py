@@ -10,6 +10,28 @@ from backend.config import DB_PATH, PREFS_PATH, WORKSPACE_AUTOSAVE_PATH
 from backend import secrets as secret_store
 
 _PROFILE_SECRET_KEYS = ("id_token", "refresh_token", "access_token")
+GLOBAL_FLEET_ID = "DefaultFleet"
+GLOBAL_FLEET_LABEL = "All Nodes"
+
+
+def _safe_int(val, default=0):
+    if val is None or isinstance(val, bool):
+        return default
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return default
+
+
+def normalize_fleet_id(fleet_name):
+    raw = str(fleet_name or "").strip()
+    if not raw or raw.lower() == GLOBAL_FLEET_LABEL.lower():
+        return GLOBAL_FLEET_ID
+    return raw
+
+
+def display_fleet_name(fleet_name):
+    return GLOBAL_FLEET_LABEL if (not fleet_name or fleet_name == GLOBAL_FLEET_ID) else str(fleet_name)
 
 class DatabaseManager:
     def __init__(self, db_path):
@@ -26,6 +48,7 @@ class DatabaseManager:
             },
             "manifest": {},
             "devices": {},
+            "max_allocated_build": 100,
             "access_requests": [],
             "outgoing_requests": [],
             "access_grants": [],
@@ -112,10 +135,21 @@ class DatabaseManager:
                 elif dev_data["custom_build_override"] is not None:
                     try:
                         dev_data["custom_build_override"] = int(dev_data["custom_build_override"])
-                    except:
+                    except Exception:
                         dev_data["custom_build_override"] = None
                 if "custom_firmware_url" not in dev_data:
                     dev_data["custom_firmware_url"] = None
+                # 3-tier schema migration: every node stores target_build (floor 100)
+                if "target_build" not in dev_data or dev_data.get("target_build") is None:
+                    if dev_data.get("custom_build_override") is not None:
+                        dev_data["target_build"] = max(100, _safe_int(dev_data["custom_build_override"], 100))
+                    else:
+                        dev_data["target_build"] = 100
+                else:
+                    dev_data["target_build"] = max(100, _safe_int(dev_data.get("target_build"), 100))
+
+            # Ratchet strictly monotonic build allocator floor across all persisted tiers
+            self._data["max_allocated_build"] = self._compute_max_allocated_locked()
 
             # Clear legacy persisted Offline Mode profile so startups always show the login choice screen
             prof_init = self._data.get("user_profile") or {}
@@ -244,20 +278,57 @@ class DatabaseManager:
         with self.lock:
             return {d.get("device_token") for d in self._data.get("devices", {}).values() if d.get("device_token")}
 
+    def _compute_max_allocated_locked(self):
+        vals = [100, _safe_int(self._data.get("max_allocated_build"), 100)]
+        for fl_data in (self._data.get("manifest") or {}).values():
+            if isinstance(fl_data, dict):
+                vals.append(_safe_int(fl_data.get("target_build"), 100))
+        for d in (self._data.get("devices") or {}).values():
+            if isinstance(d, dict):
+                vals.append(_safe_int(d.get("current_build"), 100))
+                vals.append(_safe_int(d.get("target_build"), 100))
+                vals.append(_safe_int(d.get("custom_build_override"), 0))
+        return max(vals)
+
+    def get_max_allocated_build(self):
+        with self.lock:
+            m = self._compute_max_allocated_locked()
+            self._data["max_allocated_build"] = m
+            return m
+
+    def bump_max_allocated_build(self, build_num):
+        b = _safe_int(build_num, 100)
+        with self.lock:
+            cur = max(100, _safe_int(self._data.get("max_allocated_build"), 100))
+            if b > cur:
+                self._data["max_allocated_build"] = b
+                self.save()
+                return b
+            return cur
+
     def register_or_update_device(self, device_id, fleet, device_token=None, current_build=None):
         with self.lock:
+            # Ratchet max_allocated_build from any existing device state BEFORE resetting/updating
+            prev_max = self._compute_max_allocated_locked()
             now = time.time()
             if device_id not in self._data["devices"]:
                 self._data["devices"][device_id] = {
-                    "fleet": fleet,
+                    "fleet": normalize_fleet_id(fleet),
                     "device_token": device_token or f"dt_{secrets.token_hex(8)}",
                     "current_build": int(current_build) if current_build is not None else 100,
+                    "target_build": 100,
                     "last_seen": now,
                     "custom_build_override": None,
                     "custom_firmware_url": None
                 }
             else:
                 dev = self._data["devices"][device_id]
+                prev_max = max(
+                    prev_max,
+                    _safe_int(dev.get("current_build"), 100),
+                    _safe_int(dev.get("target_build"), 100),
+                    _safe_int(dev.get("custom_build_override"), 0),
+                )
                 if fleet:
                     dev["fleet"] = fleet
                 dev["last_seen"] = now
@@ -265,6 +336,7 @@ class DatabaseManager:
                     dev["device_token"] = device_token
                 if current_build is not None:
                     dev["current_build"] = int(current_build)
+            self._data["max_allocated_build"] = max(prev_max, _safe_int(current_build, 100))
             
             if fleet and fleet not in self._data["manifest"]:
                 self._data["manifest"][fleet] = {"target_build": 100, "firmware_url": ""}
@@ -276,9 +348,10 @@ class DatabaseManager:
                 self._data["devices"][device_id]["device_token"] = device_token
             else:
                 self._data["devices"][device_id] = {
-                    "fleet": "DefaultFleet",
+                    "fleet": GLOBAL_FLEET_ID,
                     "device_token": device_token,
                     "current_build": 100,
+                    "target_build": 100,
                     "last_seen": time.time(),
                     "custom_build_override": None,
                     "custom_firmware_url": None
@@ -293,8 +366,10 @@ class DatabaseManager:
                     self._data["devices"][device_id]["current_build"] = int(current_build)
                 self._dirty = True   # flushed by the background writer
 
-    def delete_fleet(self, fleet_name, move_to="DefaultFleet"):
+    def delete_fleet(self, fleet_name, move_to=GLOBAL_FLEET_ID):
         """Removes a fleet; its nodes are moved to move_to. Returns the ids of the moved nodes."""
+        if not fleet_name or fleet_name == GLOBAL_FLEET_ID or str(fleet_name).strip().lower() == GLOBAL_FLEET_LABEL.lower():
+            return []
         moved = []
         with self.lock:
             self._data["manifest"].pop(fleet_name, None)
@@ -335,25 +410,62 @@ class DatabaseManager:
                     self._data["manifest"][fleet_name]["firmware_url"] = firmware_url
         self.save()
 
-    def get_target_build(self, fleet_id, device_id):
+    def resolve_effective_target(self, fleet_id=None, device_id=None):
+        """Resolves winning (target_build, firmware_url, winner_tier) using strict '>' tie-break: All Nodes > Fleet > Node."""
         with self.lock:
-            if device_id and device_id in self._data.get("devices", {}):
-                dev = self._data["devices"][device_id]
-                override = dev.get("custom_build_override")
-                override_url = dev.get("custom_firmware_url")
-                if override is not None:
-                    return int(override), override_url or ""
-            
-            manifest_fleet = self._data.get("manifest", {}).get(fleet_id, {})
-            target_build = manifest_fleet.get("target_build", 100)
-            firmware_url = manifest_fleet.get("firmware_url", "")
-            return int(target_build), firmware_url
+            dev = self._data.get("devices", {}).get(device_id) if device_id else None
+            if isinstance(dev, dict):
+                eff_fleet = normalize_fleet_id(dev.get("fleet") or fleet_id)
+            else:
+                eff_fleet = normalize_fleet_id(fleet_id)
+
+            manifest = self._data.get("manifest", {})
+            global_fl = manifest.get(GLOBAL_FLEET_ID) or {}
+            best_build = max(100, _safe_int(global_fl.get("target_build"), 100))
+            best_url = global_fl.get("firmware_url") or ""
+            winner = "all_nodes"
+
+            if eff_fleet and eff_fleet != GLOBAL_FLEET_ID:
+                fl = manifest.get(eff_fleet) or {}
+                fl_build = _safe_int(fl.get("target_build"), 100)
+                if fl_build > best_build:
+                    best_build = fl_build
+                    best_url = fl.get("firmware_url") or ""
+                    winner = "fleet"
+
+            if isinstance(dev, dict):
+                node_tb = _safe_int(dev.get("target_build"), 100)
+                node_ov = _safe_int(dev.get("custom_build_override"), 0)
+                node_build = max(node_tb, node_ov)
+                if node_build > best_build:
+                    best_build = node_build
+                    best_url = dev.get("custom_firmware_url") or ""
+                    winner = "node"
+
+            return int(best_build), best_url, winner
+
+    def get_target_build(self, fleet_id, device_id):
+        build, url, _winner = self.resolve_effective_target(fleet_id, device_id)
+        return build, url
 
     def set_node_override(self, device_id, build_num, url=None):
         with self.lock:
             if device_id in self._data.get("devices", {}):
-                self._data["devices"][device_id]["custom_build_override"] = int(build_num) if build_num is not None else None
+                val = int(build_num) if build_num is not None else None
+                self._data["devices"][device_id]["custom_build_override"] = val
+                self._data["devices"][device_id]["target_build"] = max(100, val) if val is not None else 100
                 self._data["devices"][device_id]["custom_firmware_url"] = url
+        self.save()
+
+    def apply_node_deploy(self, device_id, build_num, url=None):
+        """Updates a single node's target_build (and override mirror) without touching fleets or All Nodes."""
+        b = max(100, int(build_num))
+        with self.lock:
+            if device_id in self._data.get("devices", {}):
+                d = self._data["devices"][device_id]
+                d["target_build"] = b
+                d["custom_build_override"] = b
+                d["custom_firmware_url"] = url
         self.save()
 
     def clear_node_override(self, device_id):
@@ -361,34 +473,112 @@ class DatabaseManager:
             if device_id in self._data.get("devices", {}):
                 self._data["devices"][device_id]["custom_build_override"] = None
                 self._data["devices"][device_id]["custom_firmware_url"] = None
+                self._data["devices"][device_id]["target_build"] = 100
         self.save()
 
+    def cascade_fleet_deploy(self, fleet_name, build_num, firmware_url=""):
+        """Cascades a deploy to All Nodes (all fleets & nodes) or a custom fleet (that fleet & member nodes).
+
+        Returns (updated_fleets, updated_devices).
+        """
+        eff = normalize_fleet_id(fleet_name)
+        b = max(100, int(build_num))
+        url = firmware_url or ""
+        updated_fleets = []
+        updated_devices = []
+        with self.lock:
+            manifest = self._data.setdefault("manifest", {})
+            if eff == GLOBAL_FLEET_ID:
+                manifest[GLOBAL_FLEET_ID] = {"target_build": b, "firmware_url": url}
+                updated_fleets.append(GLOBAL_FLEET_ID)
+                for fname in list(manifest.keys()):
+                    if fname != GLOBAL_FLEET_ID:
+                        manifest[fname] = {"target_build": b, "firmware_url": url}
+                        updated_fleets.append(fname)
+                for dev_id, d in self._data.get("devices", {}).items():
+                    if not isinstance(d, dict):
+                        continue
+                    d["target_build"] = b
+                    d["custom_firmware_url"] = url
+                    d["custom_build_override"] = None
+                    updated_devices.append(dev_id)
+            else:
+                manifest[eff] = {"target_build": b, "firmware_url": url}
+                updated_fleets.append(eff)
+                for dev_id, d in self._data.get("devices", {}).items():
+                    if not isinstance(d, dict) or d.get("fleet") != eff:
+                        continue
+                    d["target_build"] = b
+                    d["custom_firmware_url"] = url
+                    d["custom_build_override"] = None
+                    updated_devices.append(dev_id)
+        self.save()
+        return updated_fleets, updated_devices
+
+    def clear_superseded_overrides(self, fleet_name, build_num):
+        """Clears custom_build_override < build_num for all devices in fleet_name. Returns cleared device IDs."""
+        cleared = []
+        try:
+            target = int(build_num)
+        except (TypeError, ValueError):
+            return cleared
+        with self.lock:
+            for dev_id, d in self._data.get("devices", {}).items():
+                if not isinstance(d, dict) or d.get("fleet") != fleet_name:
+                    continue
+                ov = d.get("custom_build_override")
+                if ov is None or isinstance(ov, bool):
+                    continue
+                try:
+                    ov_int = int(ov)
+                except (TypeError, ValueError):
+                    continue
+                if ov_int < target:
+                    d["custom_build_override"] = None
+                    d["custom_firmware_url"] = None
+                    if _safe_int(d.get("target_build"), 100) < target:
+                        d["target_build"] = 100
+                    cleared.append(dev_id)
+        if cleared:
+            self.save()
+        return cleared
+
     def reassign_fleet(self, device_id, new_fleet):
+        eff = normalize_fleet_id(new_fleet)
         with self.lock:
             if device_id in self._data.get("devices", {}):
-                self._data["devices"][device_id]["fleet"] = new_fleet
-                if new_fleet not in self._data.get("manifest", {}):
-                    self._data.setdefault("manifest", {})[new_fleet] = {
+                self._data["devices"][device_id]["fleet"] = eff
+                if eff not in self._data.get("manifest", {}):
+                    self._data.setdefault("manifest", {})[eff] = {
                         "target_build": 100,
                         "firmware_url": ""
                     }
         self.save()
 
     def get_next_build_number(self, fleet_name):
+        eff = normalize_fleet_id(fleet_name)
         with self.lock:
-            target = self._data.get("manifest", {}).get(fleet_name, {}).get("target_build", 100)
-            builds = []
-            for d in self._data.get("devices", {}).values():
-                if isinstance(d, dict) and d.get("fleet") == fleet_name:
-                    try:
-                        builds.append(int(d.get("current_build", 100)))
-                    except Exception:
-                        pass
-            try:
-                base = max([int(target)] + builds)
-            except Exception:
-                base = 100
-            return max(base + 1, 101)
+            manifest = self._data.get("manifest", {})
+            global_tb = _safe_int((manifest.get(GLOBAL_FLEET_ID) or {}).get("target_build"), 100)
+            builds = [100, global_tb, self._compute_max_allocated_locked()]
+            if eff == GLOBAL_FLEET_ID:
+                for fl_data in manifest.values():
+                    if isinstance(fl_data, dict):
+                        builds.append(_safe_int(fl_data.get("target_build"), 100))
+                for d in self._data.get("devices", {}).values():
+                    if isinstance(d, dict):
+                        builds.append(_safe_int(d.get("current_build"), 100))
+                        builds.append(_safe_int(d.get("target_build"), 100))
+                        builds.append(_safe_int(d.get("custom_build_override"), 0))
+            else:
+                fl_tb = _safe_int((manifest.get(eff) or {}).get("target_build"), 100)
+                builds.append(fl_tb)
+                for d in self._data.get("devices", {}).values():
+                    if isinstance(d, dict) and d.get("fleet") == eff:
+                        builds.append(_safe_int(d.get("current_build"), 100))
+                        builds.append(_safe_int(d.get("target_build"), 100))
+                        builds.append(_safe_int(d.get("custom_build_override"), 0))
+            return max(builds) + 1
 
     def get_active_shared_grants(self):
         now = time.time()
@@ -562,6 +752,9 @@ prefs = PrefsManager(PREFS_PATH)
 
 
 def get_sync_mode():
+    forced = (os.environ.get("AIRLIFT_FORCE_SYNC_MODE") or "").strip().lower()
+    if forced in ("cloud", "lan"):
+        return forced
     from backend import state as _state
     if getattr(_state, "OFFLINE_SESSION_ACTIVE", False):
         return "lan"

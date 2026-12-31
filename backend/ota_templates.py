@@ -67,6 +67,7 @@ static const char*    AIRLIFT_CFG_SSID          = "{WIFI_SSID}";
 static const char*    AIRLIFT_CFG_PASS          = "{WIFI_PASS}";
 static const int      AIRLIFT_UPDATE_WIFI       = {UPDATE_WIFI};
 static const char*    AIRLIFT_CFG_API_BASE      = "{API_BASE_URL}";
+static const char*    AIRLIFT_CFG_CLOUD_GLOBAL  = "{CLOUD_GLOBAL_MANIFEST_URL}";
 static const char*    AIRLIFT_CFG_CLOUD_FL      = "{CLOUD_MANIFEST_URL}";
 static const char*    AIRLIFT_CFG_CLOUD_DEV     = "{CLOUD_DEVICE_MANIFEST_URL}";
 static const char*    AIRLIFT_CFG_FLEET         = "{FLEET_ID}";
@@ -176,6 +177,7 @@ static String      g_fleet;
 static String      g_device_id;
 static String      g_token;
 static String      g_api_base;
+static String      g_cloud_global;
 static String      g_cloud_fl;
 static String      g_cloud_dev;
 static int         g_applied_build = 0;
@@ -514,6 +516,7 @@ static void airlift_load_prefs() {
   g_device_id     = g_prefs.getString("device_id", "");
   g_token         = g_prefs.getString("device_token", "");
   g_api_base      = g_prefs.getString("api_base", "");
+  g_cloud_global  = g_prefs.getString("cloud_global", "");
   g_cloud_fl      = g_prefs.getString("cloud_fl", "");
   g_cloud_dev     = g_prefs.getString("cloud_dev", "");
   g_applied_build = g_prefs.getInt("applied_build", 0);
@@ -524,12 +527,16 @@ static void airlift_load_prefs() {
     g_has_saved_bssid = (g_saved_channel > 0);
   }
   if (AIRLIFT_FORCE_IDENTITY) {
-    g_fleet     = AIRLIFT_CFG_FLEET;
-    g_device_id = AIRLIFT_CFG_DEVICE;
-    g_token     = AIRLIFT_CFG_TOKEN;
+    g_fleet         = AIRLIFT_CFG_FLEET;
+    g_device_id     = AIRLIFT_CFG_DEVICE;
+    g_token         = AIRLIFT_CFG_TOKEN;
+    g_applied_build = AIRLIFT_CURRENT_BUILD;
+    g_pending_build = 0;
     g_prefs.putString("fleet_id", g_fleet);
     g_prefs.putString("device_id", g_device_id);
     g_prefs.putString("device_token", g_token);
+    g_prefs.putInt("applied_build", g_applied_build);
+    g_prefs.putInt("pending_build", 0);
   }
   if (AIRLIFT_UPDATE_WIFI && strlen(AIRLIFT_CFG_SSID) > 0) {
     if (g_ssid != AIRLIFT_CFG_SSID || g_pass != AIRLIFT_CFG_PASS) {
@@ -546,13 +553,26 @@ static void airlift_load_prefs() {
     g_api_base = AIRLIFT_CFG_API_BASE;
     g_prefs.putString("api_base", g_api_base);
   }
+  if (strlen(AIRLIFT_CFG_CLOUD_GLOBAL) > 0) {
+    g_cloud_global = AIRLIFT_CFG_CLOUD_GLOBAL;
+    g_prefs.putString("cloud_global", g_cloud_global);
+  } else if (AIRLIFT_FORCE_IDENTITY) {
+    g_cloud_global = "";
+    g_prefs.putString("cloud_global", "");
+  }
   if (strlen(AIRLIFT_CFG_CLOUD_FL) > 0) {
     g_cloud_fl = AIRLIFT_CFG_CLOUD_FL;
     g_prefs.putString("cloud_fl", g_cloud_fl);
+  } else if (AIRLIFT_FORCE_IDENTITY) {
+    g_cloud_fl = "";
+    g_prefs.putString("cloud_fl", "");
   }
   if (strlen(AIRLIFT_CFG_CLOUD_DEV) > 0) {
     g_cloud_dev = AIRLIFT_CFG_CLOUD_DEV;
     g_prefs.putString("cloud_dev", g_cloud_dev);
+  } else if (AIRLIFT_FORCE_IDENTITY) {
+    g_cloud_dev = "";
+    g_prefs.putString("cloud_dev", "");
   }
   if (g_applied_build == 0 && AIRLIFT_CURRENT_BUILD > 0) {
     g_applied_build = AIRLIFT_CURRENT_BUILD;
@@ -578,6 +598,30 @@ static bool airlift_boot_button_held() {
 #else
   return false;
 #endif
+}
+
+static int airlift_running_build() {
+  if (g_pending_build > 0) {
+#if defined(ESP_OTA_IMG_PENDING_VERIFY)
+    esp_ota_img_states_t ota_state;
+    const esp_partition_t* running = esp_ota_get_running_partition();
+    if (running && esp_ota_get_state_partition(running, &ota_state) == ESP_OK) {
+      if (ota_state == ESP_OTA_IMG_PENDING_VERIFY) {
+        return g_pending_build;
+      }
+      if (ota_state == ESP_OTA_IMG_VALID) {
+        // Bootloader rolled back to the previous valid slot; clear failed pending build
+        g_pending_build = 0;
+        g_prefs.putInt("pending_build", 0);
+      }
+    } else {
+      return g_pending_build;
+    }
+#else
+    return g_pending_build;
+#endif
+  }
+  return g_applied_build > 0 ? g_applied_build : AIRLIFT_CURRENT_BUILD;
 }
 
 static void airlift_save_bssid_cache() {
@@ -609,6 +653,11 @@ static bool airlift_wifi_connect_fast() {
     if (WiFi.status() == WL_CONNECTED) {
       g_wifi_active = true;
       airlift_led_connected();
+      ::Serial.print(F("[AirLift] WiFi connected: "));
+      ::Serial.print(WiFi.localIP());
+      ::Serial.print(F(" (build #"));
+      ::Serial.print(airlift_running_build());
+      ::Serial.println(F(")"));
       return true;
     }
     // Router changed channel or board moved: clear stale cache
@@ -629,8 +678,16 @@ static bool airlift_wifi_connect_fast() {
     g_wifi_active = true;
     airlift_save_bssid_cache();
     airlift_led_connected();
+    ::Serial.print(F("[AirLift] WiFi connected: "));
+    ::Serial.print(WiFi.localIP());
+    ::Serial.print(F(" (build #"));
+    ::Serial.print(airlift_running_build());
+    ::Serial.println(F(")"));
     return true;
   }
+  ::Serial.print(F("[AirLift] WiFi connect failed (ssid len="));
+  ::Serial.print((int)g_ssid.length());
+  ::Serial.println(F(")"));
   airlift_led_pattern(5, 70, 70);
   return false;
 }
@@ -757,7 +814,7 @@ static void airlift_service_wan_serial() {
 
 // ---- OTA Manifest Fetch, Streaming SHA-256 Flash & Notify ----
 #if AIRLIFT_ANY_OTA
-static bool airlift_http_get_manifest(const String& url, int& out_build, String& out_dl, String& out_sha256) {
+static bool airlift_http_get_manifest(const String& url, int& out_build, String& out_dl, String& out_sha256, const char* tier_label = "") {
   if (!url.length() || WiFi.status() != WL_CONNECTED) return false;
   HTTPClient http;
   bool begun = false;
@@ -773,15 +830,47 @@ static bool airlift_http_get_manifest(const String& url, int& out_build, String&
     begun = http.begin(url);
   }
   if (!begun) return false;
-  http.setTimeout(6000);
+  http.setTimeout(url.startsWith("https://") ? 8000 : 3000);
   http.addHeader("Authorization", "Bearer " + g_token);
   int code = http.GET();
-  if (code != 200) { http.end(); return false; }
+  if (code != 200) {
+    ::Serial.print(F("[AirLift] Manifest "));
+    if (tier_label && tier_label[0]) {
+      ::Serial.print(F("["));
+      ::Serial.print(tier_label);
+      ::Serial.print(F("] "));
+    }
+    ::Serial.print(F("HTTP "));
+    ::Serial.print(code);
+    if (code < 0) {
+      ::Serial.print(F(" ("));
+      ::Serial.print(http.errorToString(code));
+      ::Serial.print(F(")"));
+#if AIRLIFT_HAS_TLS
+      if (url.startsWith("https://")) {
+        char tls_err[96] = {0};
+        int terr = sc.lastError(tls_err, sizeof(tls_err));
+        if (terr != 0 && tls_err[0]) {
+          ::Serial.print(F(" TLS: "));
+          ::Serial.print(tls_err);
+        }
+      }
+#endif
+    }
+    ::Serial.println();
+    http.end();
+    return false;
+  }
   String body = http.getString();
   http.end();
 
-  StaticJsonDocument<1536> doc;
-  if (deserializeJson(doc, body)) return false;
+  DynamicJsonDocument doc(1024);
+  DeserializationError jerr = deserializeJson(doc, body);
+  if (jerr) {
+    ::Serial.print(F("[AirLift] Manifest JSON error: "));
+    ::Serial.println(jerr.c_str());
+    return false;
+  }
   out_build  = doc["target_build"] | (doc["version"] | 0);
   out_dl     = String((const char*)(doc["download_url"] | (doc["firmware_url"] | "")));
   out_sha256 = String((const char*)(doc["sha256"] | ""));
@@ -816,23 +905,59 @@ static bool airlift_flash_with_sha256(const String& url, int target_build, const
   if (!begun && url.startsWith("http://")) {
     begun = http.begin(url);
   }
-  if (!begun) { airlift_led_pattern(5, 70, 70); return false; }
+  if (!begun) {
+    ::Serial.println(F("[AirLift] OTA begin failed (HTTP client init)."));
+    airlift_led_pattern(5, 70, 70); return false;
+  }
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-  http.setTimeout(25000);
+  http.setTimeout(30000);
   http.addHeader("Authorization", "Bearer " + g_token);
 
   int code = http.GET();
-  if (code != 200) { http.end(); airlift_led_pattern(5, 70, 70); return false; }
+  if (code != 200) {
+    ::Serial.print(F("[AirLift] OTA download HTTP "));
+    ::Serial.print(code);
+    if (code < 0) {
+      ::Serial.print(F(" ("));
+      ::Serial.print(http.errorToString(code));
+      ::Serial.print(F(")"));
+#if AIRLIFT_HAS_TLS
+      if (url.startsWith("https://")) {
+        char tls_err[96] = {0};
+        int terr = sc.lastError(tls_err, sizeof(tls_err));
+        if (terr != 0 && tls_err[0]) {
+          ::Serial.print(F(" TLS: "));
+          ::Serial.print(tls_err);
+        }
+      }
+#endif
+    }
+    ::Serial.println();
+    http.end(); airlift_led_pattern(5, 70, 70); return false;
+  }
   int total = http.getSize();
-  if (total <= 0 || !Update.begin((size_t)total)) { http.end(); airlift_led_pattern(5, 70, 70); return false; }
+  if (total <= 0) {
+    ::Serial.print(F("[AirLift] OTA invalid content length: "));
+    ::Serial.println(total);
+    http.end(); airlift_led_pattern(5, 70, 70); return false;
+  }
+  if (!Update.begin((size_t)total)) {
+    ::Serial.print(F("[AirLift] OTA Update.begin failed (size="));
+    ::Serial.print(total);
+    ::Serial.print(F("): "));
+    ::Serial.println(Update.errorString());
+    http.end(); airlift_led_pattern(5, 70, 70); return false;
+  }
 
   WiFiClient* stream = http.getStreamPtr();
   mbedtls_sha256_context sctx;
   mbedtls_sha256_init(&sctx);
   AIRLIFT_SHA256_STARTS(&sctx);
 
+  // Safe for 100% Max RAM mode: keep stack footprint <= 1024 bytes
   uint8_t buf[1024];
   size_t written = 0;
+  int next_pct = 25;
   unsigned long last_data = millis();
   unsigned long last_flicker = 0;
   bool led_on = false;
@@ -842,25 +967,54 @@ static bool airlift_flash_with_sha256(const String& url, int target_build, const
       size_t rd = stream->readBytes(buf, avail > sizeof(buf) ? sizeof(buf) : avail);
       if (rd > 0) {
         if (Update.write(buf, rd) != rd) {
+          ::Serial.print(F("[AirLift] OTA write error at "));
+          ::Serial.print(written);
+          ::Serial.print(F("/"));
+          ::Serial.print(total);
+          ::Serial.print(F(" bytes: "));
+          ::Serial.println(Update.errorString());
           Update.abort(); mbedtls_sha256_free(&sctx); http.end();
           airlift_led_pattern(5, 70, 70); return false;
         }
         AIRLIFT_SHA256_UPDATE(&sctx, buf, rd);
         written += rd;
         last_data = millis();
+        int pct = (int)((written * 100ULL) / (size_t)total);
+        if (pct >= next_pct && next_pct < 100) {
+          ::Serial.print(F("[AirLift] OTA download: "));
+          ::Serial.print(next_pct);
+          ::Serial.print(F("% ("));
+          ::Serial.print(written / 1024);
+          ::Serial.print(F("/"));
+          ::Serial.print(total / 1024);
+          ::Serial.println(F(" KB)"));
+          next_pct += 25;
+        }
         if (millis() - last_flicker >= 80) {
           last_flicker = millis();
           airlift_led_write(led_on = !led_on);
         }
       }
-    } else if (millis() - last_data > 15000) {
+    } else if (millis() - last_data > 20000) {
+      ::Serial.print(F("[AirLift] OTA read stall timeout at "));
+      ::Serial.print(written);
+      ::Serial.print(F("/"));
+      ::Serial.print(total);
+      ::Serial.println(F(" bytes"));
       Update.abort(); mbedtls_sha256_free(&sctx); http.end();
       airlift_led_pattern(5, 70, 70); return false;
     } else {
       delay(5);
     }
+    yield();
   }
   http.end();
+
+  ::Serial.print(F("[AirLift] OTA download: 100% ("));
+  ::Serial.print(written / 1024);
+  ::Serial.print(F("/"));
+  ::Serial.print(total / 1024);
+  ::Serial.println(F(" KB)"));
 
   uint8_t digest[32];
   AIRLIFT_SHA256_FINISH(&sctx, digest);
@@ -868,11 +1022,14 @@ static bool airlift_flash_with_sha256(const String& url, int target_build, const
   String actual_sha = _airlift_hex(digest, 32);
 
   if (expected_sha256.length() == 64 && !airlift_const_eq(actual_sha, expected_sha256)) {
+    ::Serial.println(F("[AirLift] OTA SHA-256 mismatch — aborting flash."));
     Update.abort();
     airlift_led_pattern(5, 70, 70);
     return false;
   }
   if (!Update.end(true)) {
+    ::Serial.print(F("[AirLift] OTA Update.end failed: "));
+    ::Serial.println(Update.errorString());
     airlift_led_pattern(5, 70, 70);
     return false;
   }
@@ -923,13 +1080,14 @@ static void airlift_notify_boot_success() {
     if (g_api_base.length()) _airlift_post_notify(g_api_base + "/api/device/notify_flash", payload);
 #endif
 #if AIRLIFT_ENABLE_CLOUD || AIRLIFT_ENABLE_WAN_SERIAL
-    if (g_cloud_fl.length()) {
-      int u_idx = g_cloud_fl.indexOf("/users/");
+    String c_base_src = g_cloud_global.length() ? g_cloud_global : g_cloud_fl;
+    if (c_base_src.length()) {
+      int u_idx = c_base_src.indexOf("/users/");
       if (u_idx > 0) {
-        int next_s = g_cloud_fl.indexOf('/', u_idx + 7);
-        int next_s2 = next_s > 0 ? g_cloud_fl.indexOf('/', next_s + 1) : -1;
+        int next_s = c_base_src.indexOf('/', u_idx + 7);
+        int next_s2 = next_s > 0 ? c_base_src.indexOf('/', next_s + 1) : -1;
         if (next_s2 > 0) {
-          String base_slot_url = g_cloud_fl.substring(0, next_s2);
+          String base_slot_url = c_base_src.substring(0, next_s2);
           _airlift_post_notify(base_slot_url + "/api/device/notify_flash", payload);
         }
       }
@@ -942,29 +1100,56 @@ static void airlift_notify_boot_success() {
 static bool airlift_check_ota(const String& server_override = "") {
   if (WiFi.status() != WL_CONNECTED) return false;
   int current_ref = g_applied_build > 0 ? g_applied_build : AIRLIFT_CURRENT_BUILD;
-  String urls[3];
+  String urls[4];
+  const char* url_labels[4];
   int url_count = 0;
 
 #if AIRLIFT_ENABLE_LAN
-  if (server_override.length()) {
-    urls[url_count++] = server_override + "/api/manifest?fleet=" + g_fleet + "&device=" + g_device_id + "&build=" + String(current_ref);
+  String lan_base = server_override.length() ? server_override : g_api_base;
+  if (lan_base.startsWith("http://") || lan_base.startsWith("https://")) {
+    url_labels[url_count] = "LAN";
+    urls[url_count++] = lan_base + "/api/manifest?fleet=" + g_fleet + "&device=" + g_device_id + "&build=" + String(current_ref);
   }
 #endif
 #if AIRLIFT_ENABLE_CLOUD || AIRLIFT_ENABLE_WAN_SERIAL
-  if (g_cloud_dev.length()) urls[url_count++] = g_cloud_dev;
-  if (g_cloud_fl.length())  urls[url_count++] = g_cloud_fl;
+  // Strict order guarantees tie-breaker priority: All Nodes (global) > Fleet > Node
+  if (g_cloud_global.length()) { url_labels[url_count] = "All Nodes"; urls[url_count++] = g_cloud_global; }
+  if (g_cloud_fl.length())     { url_labels[url_count] = "Fleet";     urls[url_count++] = g_cloud_fl; }
+  if (g_cloud_dev.length())    { url_labels[url_count] = "Node";      urls[url_count++] = g_cloud_dev; }
 #endif
+
+  int best_tb = current_ref;
+  String best_dl, best_sha;
+  bool got_manifest = false;
 
   for (int i = 0; i < url_count; ++i) {
     int tb = 0;
     String dl, sha;
-    if (airlift_http_get_manifest(urls[i], tb, dl, sha)) {
-      if (tb > current_ref) {
-        airlift_flash_with_sha256(dl, tb, sha);
-        return true;
+    if (airlift_http_get_manifest(urls[i], tb, dl, sha, url_labels[i])) {
+      got_manifest = true;
+      ::Serial.print(F("[AirLift] Manifest ["));
+      ::Serial.print(url_labels[i]);
+      ::Serial.print(F("] build #"));
+      ::Serial.print(tb);
+      ::Serial.print(F(" (current #"));
+      ::Serial.print(current_ref);
+      ::Serial.println(F(")"));
+      if (tb > best_tb) {
+        best_tb = tb;
+        best_dl = dl;
+        best_sha = sha;
       }
-      return false;
     }
+  }
+  if (best_tb > current_ref) {
+    ::Serial.print(F("[AirLift] Starting OTA update to build #"));
+    ::Serial.print(best_tb);
+    ::Serial.println(F("..."));
+    airlift_flash_with_sha256(best_dl, best_tb, best_sha);
+    return true;
+  }
+  if (got_manifest) {
+    ::Serial.println(F("[AirLift] Already up to date."));
   }
   return false;
 }
@@ -1049,7 +1234,7 @@ static void _airlift_bg_ota_task(void*) {
 static void airlift_start_offline_instant_check() {
   if (g_bg_check_running) return;
   g_bg_check_running = true;
-  xTaskCreatePinnedToCore(_airlift_bg_ota_task, "al_ota", 8192, NULL, 1, NULL, 0);
+  xTaskCreatePinnedToCore(_airlift_bg_ota_task, "al_ota", 12288, NULL, 1, NULL, 0);
 }
 #endif
 
@@ -1257,6 +1442,7 @@ static const char*    AIRLIFT_CFG_SSID          = "{WIFI_SSID}";
 static const char*    AIRLIFT_CFG_PASS          = "{WIFI_PASS}";
 static const int      AIRLIFT_UPDATE_WIFI       = {UPDATE_WIFI};
 static const char*    AIRLIFT_CFG_API_BASE      = "{API_BASE_URL}";
+static const char*    AIRLIFT_CFG_CLOUD_GLOBAL  = "{CLOUD_GLOBAL_MANIFEST_URL}";
 static const char*    AIRLIFT_CFG_CLOUD_FL      = "{CLOUD_MANIFEST_URL}";
 static const char*    AIRLIFT_CFG_CLOUD_DEV     = "{CLOUD_DEVICE_MANIFEST_URL}";
 static const char*    AIRLIFT_CFG_FLEET         = "{FLEET_ID}";
@@ -1359,6 +1545,7 @@ struct AirLiftEepromV5 {
   char     device_id[33];
   char     device_token[33];
   char     api_base[128];
+  char     cloud_global[192];
   char     cloud_fl[192];
   char     cloud_dev[192];
   int32_t  applied_build;
@@ -1368,7 +1555,7 @@ struct AirLiftEepromV5 {
   uint8_t  ota_due;
   uint32_t checksum;
 };
-static const uint32_t AIRLIFT_EE_MAGIC = 0x414C3530UL; // "AL50"
+static const uint32_t AIRLIFT_EE_MAGIC = 0x414C3531UL; // "AL51"
 static AirLiftEepromV5 g_ee;
 
 struct AirLiftRtcV5 {
@@ -1674,6 +1861,8 @@ static void airlift_load_prefs() {
     strncpy(g_ee.fleet_id, AIRLIFT_CFG_FLEET, sizeof(g_ee.fleet_id) - 1);
     strncpy(g_ee.device_id, AIRLIFT_CFG_DEVICE, sizeof(g_ee.device_id) - 1);
     strncpy(g_ee.device_token, AIRLIFT_CFG_TOKEN, sizeof(g_ee.device_token) - 1);
+    g_ee.applied_build = AIRLIFT_CURRENT_BUILD;
+    g_ee.pending_build = 0;
     dirty = true;
   }
   if (AIRLIFT_UPDATE_WIFI && strlen(AIRLIFT_CFG_SSID) > 0) {
@@ -1685,8 +1874,12 @@ static void airlift_load_prefs() {
     dirty = true;
   }
   if (strlen(AIRLIFT_CFG_API_BASE) > 0) { strncpy(g_ee.api_base, AIRLIFT_CFG_API_BASE, sizeof(g_ee.api_base) - 1); dirty = true; }
+  if (strlen(AIRLIFT_CFG_CLOUD_GLOBAL) > 0) { strncpy(g_ee.cloud_global, AIRLIFT_CFG_CLOUD_GLOBAL, sizeof(g_ee.cloud_global) - 1); dirty = true; }
+  else if (AIRLIFT_FORCE_IDENTITY) { g_ee.cloud_global[0] = '\0'; dirty = true; }
   if (strlen(AIRLIFT_CFG_CLOUD_FL) > 0) { strncpy(g_ee.cloud_fl, AIRLIFT_CFG_CLOUD_FL, sizeof(g_ee.cloud_fl) - 1); dirty = true; }
+  else if (AIRLIFT_FORCE_IDENTITY) { g_ee.cloud_fl[0] = '\0'; dirty = true; }
   if (strlen(AIRLIFT_CFG_CLOUD_DEV) > 0) { strncpy(g_ee.cloud_dev, AIRLIFT_CFG_CLOUD_DEV, sizeof(g_ee.cloud_dev) - 1); dirty = true; }
+  else if (AIRLIFT_FORCE_IDENTITY) { g_ee.cloud_dev[0] = '\0'; dirty = true; }
   if (g_ee.applied_build == 0 && AIRLIFT_CURRENT_BUILD > 0) { g_ee.applied_build = AIRLIFT_CURRENT_BUILD; dirty = true; }
   if (dirty) airlift_save_ee();
   airlift_rtc_load();
@@ -1707,6 +1900,10 @@ static bool airlift_boot_button_held() {
 #endif
 }
 
+static int airlift_running_build() {
+  return g_ee.pending_build > 0 ? g_ee.pending_build : (g_ee.applied_build > 0 ? g_ee.applied_build : AIRLIFT_CURRENT_BUILD);
+}
+
 static bool airlift_wifi_connect_fast() {
   if (strlen(g_ee.wifi_ssid) == 0) return false;
   if (WiFi.status() == WL_CONNECTED) { g_wifi_active = true; return true; }
@@ -1716,7 +1913,16 @@ static bool airlift_wifi_connect_fast() {
     WiFi.begin(g_ee.wifi_ssid, g_ee.wifi_pass, g_ee.wifi_ch, g_ee.wifi_bssid);
     unsigned long t0 = millis(); bool blink = false;
     while (WiFi.status() != WL_CONNECTED && millis() - t0 < 3500) { airlift_led_write(blink = !blink); delay(500); }
-    if (WiFi.status() == WL_CONNECTED) { g_wifi_active = true; airlift_led_connected(); return true; }
+    if (WiFi.status() == WL_CONNECTED) {
+      g_wifi_active = true;
+      airlift_led_connected();
+      ::Serial.print(F("[AirLift] WiFi connected: "));
+      ::Serial.print(WiFi.localIP());
+      ::Serial.print(F(" (build #"));
+      ::Serial.print(airlift_running_build());
+      ::Serial.println(F(")"));
+      return true;
+    }
     g_ee.wifi_ch = 0; airlift_save_ee(); WiFi.disconnect(false);
   }
 
@@ -1728,8 +1934,16 @@ static bool airlift_wifi_connect_fast() {
     uint8_t* b = WiFi.BSSID();
     if (b && WiFi.channel() > 0) { memcpy(g_ee.wifi_bssid, b, 6); g_ee.wifi_ch = (uint8_t)WiFi.channel(); airlift_save_ee(); }
     airlift_led_connected();
+    ::Serial.print(F("[AirLift] WiFi connected: "));
+    ::Serial.print(WiFi.localIP());
+    ::Serial.print(F(" (build #"));
+    ::Serial.print(airlift_running_build());
+    ::Serial.println(F(")"));
     return true;
   }
+  ::Serial.print(F("[AirLift] WiFi connect failed (ssid len="));
+  ::Serial.print((int)strlen(g_ee.wifi_ssid));
+  ::Serial.println(F(")"));
   airlift_led_pattern(5, 70, 70);
   return false;
 }
@@ -1815,7 +2029,7 @@ static void airlift_service_wan_serial() {
 #endif
 
 #if AIRLIFT_ANY_OTA
-static bool airlift_http_get_manifest(const String& url, int& out_build, String& out_dl, String& out_sha256) {
+static bool airlift_http_get_manifest(const String& url, int& out_build, String& out_dl, String& out_sha256, const char* tier_label = "") {
   if (!url.length() || WiFi.status() != WL_CONNECTED) return false;
   HTTPClient http; bool begun = false;
 #if AIRLIFT_HAS_TLS
@@ -1825,13 +2039,35 @@ static bool airlift_http_get_manifest(const String& url, int& out_build, String&
   WiFiClient pc;
   if (!begun && url.startsWith("http://")) begun = http.begin(pc, url);
   if (!begun) return false;
-  http.setTimeout(6000);
+  http.setTimeout(url.startsWith("https://") ? 8000 : 3000);
   http.addHeader("Authorization", "Bearer " + String(g_ee.device_token));
   int code = http.GET();
-  if (code != 200) { http.end(); return false; }
+  if (code != 200) {
+    ::Serial.print(F("[AirLift] Manifest "));
+    if (tier_label && tier_label[0]) {
+      ::Serial.print(F("["));
+      ::Serial.print(tier_label);
+      ::Serial.print(F("] "));
+    }
+    ::Serial.print(F("HTTP "));
+    ::Serial.print(code);
+    if (code < 0) {
+      ::Serial.print(F(" ("));
+      ::Serial.print(http.errorToString(code));
+      ::Serial.print(F(")"));
+    }
+    ::Serial.println();
+    http.end();
+    return false;
+  }
   String body = http.getString(); http.end();
-  StaticJsonDocument<1536> doc;
-  if (deserializeJson(doc, body)) return false;
+  DynamicJsonDocument doc(1024);
+  DeserializationError jerr = deserializeJson(doc, body);
+  if (jerr) {
+    ::Serial.print(F("[AirLift] Manifest JSON error: "));
+    ::Serial.println(jerr.c_str());
+    return false;
+  }
   out_build = doc["target_build"] | (doc["version"] | 0);
   out_dl = String((const char*)(doc["download_url"] | (doc["firmware_url"] | "")));
   out_sha256 = String((const char*)(doc["sha256"] | ""));
@@ -1857,35 +2093,95 @@ static bool airlift_flash_with_sha256(const String& url, int target_build, const
 #endif
   WiFiClient pc;
   if (!begun && url.startsWith("http://")) begun = http.begin(pc, url);
-  if (!begun) { airlift_led_pattern(5, 70, 70); return false; }
+  if (!begun) { ::Serial.println(F("[AirLift] OTA begin failed (HTTP client init).")); airlift_led_pattern(5, 70, 70); return false; }
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-  http.setTimeout(25000);
+  http.setTimeout(30000);
   http.addHeader("Authorization", "Bearer " + String(g_ee.device_token));
   int code = http.GET();
-  if (code != 200) { http.end(); airlift_led_pattern(5, 70, 70); return false; }
+  if (code != 200) {
+    ::Serial.print(F("[AirLift] OTA download HTTP "));
+    ::Serial.print(code);
+    if (code < 0) {
+      ::Serial.print(F(" ("));
+      ::Serial.print(http.errorToString(code));
+      ::Serial.print(F(")"));
+    }
+    ::Serial.println();
+    http.end(); airlift_led_pattern(5, 70, 70); return false;
+  }
   int total = http.getSize();
-  if (total <= 0 || !Update.begin((size_t)total)) { http.end(); airlift_led_pattern(5, 70, 70); return false; }
+  if (total <= 0) {
+    ::Serial.print(F("[AirLift] OTA invalid content length: "));
+    ::Serial.println(total);
+    http.end(); airlift_led_pattern(5, 70, 70); return false;
+  }
+  if (!Update.begin((size_t)total)) {
+    ::Serial.print(F("[AirLift] OTA Update.begin failed (size="));
+    ::Serial.print(total);
+    ::Serial.print(F(" err="));
+    ::Serial.print(Update.getError());
+    ::Serial.println(F(")"));
+    http.end(); airlift_led_pattern(5, 70, 70); return false;
+  }
   WiFiClient* stream = http.getStreamPtr();
   br_sha256_context sctx; br_sha256_init(&sctx);
-  uint8_t buf[1024]; size_t written = 0; unsigned long last_data = millis(); unsigned long lf = 0; bool lon = false;
+  uint8_t buf[1024]; size_t written = 0; int next_pct = 25; unsigned long last_data = millis(); unsigned long lf = 0; bool lon = false;
   while (written < (size_t)total) {
     size_t avail = stream->available();
     if (avail) {
       size_t rd = stream->readBytes(buf, avail > sizeof(buf) ? sizeof(buf) : avail);
       if (rd > 0) {
-        if (Update.write(buf, rd) != rd) { http.end(); airlift_led_pattern(5, 70, 70); return false; }
+        if (Update.write(buf, rd) != rd) {
+          ::Serial.print(F("[AirLift] OTA write error at "));
+          ::Serial.print(written);
+          ::Serial.print(F("/"));
+          ::Serial.print(total);
+          ::Serial.print(F(" err="));
+          ::Serial.println(Update.getError());
+          http.end(); airlift_led_pattern(5, 70, 70); return false;
+        }
         br_sha256_update(&sctx, buf, rd); written += rd; last_data = millis();
+        int pct = (int)((written * 100ULL) / (size_t)total);
+        if (pct >= next_pct && next_pct < 100) {
+          ::Serial.print(F("[AirLift] OTA download: "));
+          ::Serial.print(next_pct);
+          ::Serial.print(F("% ("));
+          ::Serial.print(written / 1024);
+          ::Serial.print(F("/"));
+          ::Serial.print(total / 1024);
+          ::Serial.println(F(" KB)"));
+          next_pct += 25;
+        }
         if (millis() - lf >= 80) { lf = millis(); airlift_led_write(lon = !lon); }
       }
-    } else if (millis() - last_data > 15000) { http.end(); airlift_led_pattern(5, 70, 70); return false; }
-    else delay(5);
+    } else if (millis() - last_data > 20000) {
+      ::Serial.print(F("[AirLift] OTA read stall timeout at "));
+      ::Serial.print(written);
+      ::Serial.print(F("/"));
+      ::Serial.print(total);
+      ::Serial.println(F(" bytes"));
+      http.end(); airlift_led_pattern(5, 70, 70); return false;
+    } else {
+      delay(5);
+    }
+    yield();
   }
   http.end();
+  ::Serial.print(F("[AirLift] OTA download: 100% ("));
+  ::Serial.print(written / 1024);
+  ::Serial.print(F("/"));
+  ::Serial.print(total / 1024);
+  ::Serial.println(F(" KB)"));
   uint8_t digest[32]; br_sha256_out(&sctx, digest);
   if (expected_sha256.length() == 64 && !airlift_const_eq(_airlift_hex(digest, 32), expected_sha256)) {
+    ::Serial.println(F("[AirLift] OTA SHA-256 mismatch — aborting flash."));
     airlift_led_pattern(5, 70, 70); return false;
   }
-  if (!Update.end(true)) { airlift_led_pattern(5, 70, 70); return false; }
+  if (!Update.end(true)) {
+    ::Serial.print(F("[AirLift] OTA Update.end failed err="));
+    ::Serial.println(Update.getError());
+    airlift_led_pattern(5, 70, 70); return false;
+  }
   g_ee.pending_build = target_build; g_ee.ota_due = 0; g_rtc.ota_due = 0; airlift_save_ee(); airlift_rtc_save();
   airlift_led_write(false);
   ESP.restart();
@@ -1918,7 +2214,7 @@ static void airlift_notify_boot_success() {
     if (strlen(g_ee.api_base) > 0) _airlift_post_notify(String(g_ee.api_base) + "/api/device/notify_flash", payload);
 #endif
 #if AIRLIFT_ENABLE_CLOUD || AIRLIFT_ENABLE_WAN_SERIAL
-    String cfl = String(g_ee.cloud_fl);
+    String cfl = strlen(g_ee.cloud_global) > 0 ? String(g_ee.cloud_global) : String(g_ee.cloud_fl);
     int ui = cfl.indexOf("/users/");
     if (ui > 0) {
       int s1 = cfl.indexOf('/', ui + 7);
@@ -1933,21 +2229,50 @@ static void airlift_notify_boot_success() {
 static bool airlift_check_ota(const String& server_override = "") {
   if (WiFi.status() != WL_CONNECTED) return false;
   int current_ref = g_ee.applied_build > 0 ? g_ee.applied_build : AIRLIFT_CURRENT_BUILD;
-  String urls[3]; int uc = 0;
+  String urls[4]; const char* url_labels[4]; int uc = 0;
 #if AIRLIFT_ENABLE_LAN
-  if (server_override.length())
-    urls[uc++] = server_override + "/api/manifest?fleet=" + String(g_ee.fleet_id) + "&device=" + String(g_ee.device_id) + "&build=" + String(current_ref);
+  String lan_base = server_override.length() ? server_override : String(g_ee.api_base);
+  if (lan_base.startsWith("http://") || lan_base.startsWith("https://")) {
+    url_labels[uc] = "LAN";
+    urls[uc++] = lan_base + "/api/manifest?fleet=" + String(g_ee.fleet_id) + "&device=" + String(g_ee.device_id) + "&build=" + String(current_ref);
+  }
 #endif
 #if AIRLIFT_ENABLE_CLOUD || AIRLIFT_ENABLE_WAN_SERIAL
-  if (strlen(g_ee.cloud_dev) > 0) urls[uc++] = String(g_ee.cloud_dev);
-  if (strlen(g_ee.cloud_fl) > 0)  urls[uc++] = String(g_ee.cloud_fl);
+  // Strict order guarantees tie-breaker priority: All Nodes (global) > Fleet > Node
+  if (strlen(g_ee.cloud_global) > 0) { url_labels[uc] = "All Nodes"; urls[uc++] = String(g_ee.cloud_global); }
+  if (strlen(g_ee.cloud_fl) > 0)     { url_labels[uc] = "Fleet";     urls[uc++] = String(g_ee.cloud_fl); }
+  if (strlen(g_ee.cloud_dev) > 0)    { url_labels[uc] = "Node";      urls[uc++] = String(g_ee.cloud_dev); }
 #endif
+  int best_tb = current_ref;
+  String best_dl, best_sha;
+  bool got_manifest = false;
   for (int i = 0; i < uc; ++i) {
     int tb = 0; String dl, sha;
-    if (airlift_http_get_manifest(urls[i], tb, dl, sha)) {
-      if (tb > current_ref) { airlift_flash_with_sha256(dl, tb, sha); return true; }
-      return false;
+    if (airlift_http_get_manifest(urls[i], tb, dl, sha, url_labels[i])) {
+      got_manifest = true;
+      ::Serial.print(F("[AirLift] Manifest ["));
+      ::Serial.print(url_labels[i]);
+      ::Serial.print(F("] build #"));
+      ::Serial.print(tb);
+      ::Serial.print(F(" (current #"));
+      ::Serial.print(current_ref);
+      ::Serial.println(F(")"));
+      if (tb > best_tb) {
+        best_tb = tb;
+        best_dl = dl;
+        best_sha = sha;
+      }
     }
+  }
+  if (best_tb > current_ref) {
+    ::Serial.print(F("[AirLift] Starting OTA update to build #"));
+    ::Serial.print(best_tb);
+    ::Serial.println(F("..."));
+    airlift_flash_with_sha256(best_dl, best_tb, best_sha);
+    return true;
+  }
+  if (got_manifest) {
+    ::Serial.println(F("[AirLift] Already up to date."));
   }
   return false;
 }

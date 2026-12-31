@@ -13,6 +13,7 @@ from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 from flask import Blueprint, jsonify, request, send_file
 
 from backend.cloud import (
+    build_cloud_manifest_tiers,
     build_cloud_manifest_urls,
     lan_firmware_url,
     push_cloud_manifest_update,
@@ -24,7 +25,7 @@ from backend.cloud import (
 from backend.config import LAN_FIRMWARE_DIR, LAN_ONLINE_SECS, OUTPUT_DIR, email_storage_key, safe_name
 from backend.network_lan import nudge_devices
 from backend.state import LAN_NODES, LAN_NODES_LOCK, emit_ui_log
-from backend.storage import db, prefs
+from backend.storage import GLOBAL_FLEET_ID, GLOBAL_FLEET_LABEL, db, display_fleet_name, get_sync_mode, normalize_fleet_id, prefs
 from backend.toolchain import get_current_binary, validate_firmware_image
 
 bp = Blueprint("ota_routes", __name__)
@@ -41,11 +42,13 @@ def delete_device_route():
 @bp.route('/api/fleet/create', methods=['POST'])
 def create_fleet_route():
     data = request.json or {}
-    fleet = data.get('fleet')
-    if fleet:
-        db.create_fleet(fleet)
-        return jsonify({"success": True})
-    return jsonify({"error": "Missing fleet name"}), 400
+    fleet = str(data.get('fleet') or '').strip()
+    if not fleet:
+        return jsonify({"error": "Missing fleet name"}), 400
+    if fleet.lower() in (GLOBAL_FLEET_ID.lower(), GLOBAL_FLEET_LABEL.lower()):
+        return jsonify({"error": "'All Nodes' is the built-in global tier and already exists."}), 400
+    db.create_fleet(fleet)
+    return jsonify({"success": True})
 
 
 
@@ -71,7 +74,7 @@ def api_manifest():
     device_info = db.get_device(device_id) if device_id else None
     shared_owner_slot = None
     shared_owner_email = None
-    target_build, firmware_url = None, ""
+    target_build, firmware_url, effective_tier = None, "", "all_nodes"
 
     if device_info:
         expected_token = device_info.get("device_token")
@@ -79,7 +82,7 @@ def api_manifest():
             return jsonify({"error": "Unauthorized: invalid device token"}), 401
         fleet_id = device_info.get("fleet", fleet_id)
         db.update_device_seen(device_id, current_build=reported_build)
-        target_build, firmware_url = db.get_target_build(fleet_id, device_id)
+        target_build, firmware_url, effective_tier = db.resolve_effective_target(fleet_id, device_id)
     else:
         matched_shared = False
         if device_id:
@@ -89,25 +92,37 @@ def api_manifest():
                     expected_token = s_dev.get("device_token") or ""
                     if not expected_token or not token or not hmac.compare_digest(token, expected_token):
                         return jsonify({"error": "Unauthorized: invalid device token"}), 401
-                    fleet_id = s_dev.get("fleet", fleet_id)
+                    fleet_id = normalize_fleet_id(s_dev.get("fleet", fleet_id))
                     shared_owner_slot = g.get("owner_sub") or email_storage_key(g.get("owner_email"))
                     shared_owner_email = g.get("owner_email")
-                    if s_dev.get("custom_build_override") is not None:
-                        target_build = int(s_dev["custom_build_override"])
-                        firmware_url = s_dev.get("custom_firmware_url") or ""
-                    else:
-                        s_fl = (g.get("manifest") or {}).get(fleet_id, {})
-                        target_build = int(s_fl.get("target_build", 100))
-                        firmware_url = s_fl.get("firmware_url") or ""
+                    s_man = g.get("manifest") or {}
+                    s_global = s_man.get(GLOBAL_FLEET_ID) or {}
+                    best_b = max(100, _safe_build_int(s_global.get("target_build"), 100))
+                    best_u = s_global.get("firmware_url") or ""
+                    effective_tier = "all_nodes"
+                    if fleet_id != GLOBAL_FLEET_ID:
+                        s_fl = s_man.get(fleet_id) or {}
+                        fl_b = _safe_build_int(s_fl.get("target_build"), 100)
+                        if fl_b > best_b:
+                            best_b = fl_b
+                            best_u = s_fl.get("firmware_url") or ""
+                            effective_tier = "fleet"
+                    node_b = max(_safe_build_int(s_dev.get("target_build"), 100), _safe_build_int(s_dev.get("custom_build_override"), 0))
+                    if node_b > best_b:
+                        best_b = node_b
+                        best_u = s_dev.get("custom_firmware_url") or ""
+                        effective_tier = "node"
+                    target_build, firmware_url = best_b, best_u
                     matched_shared = True
                     break
         if not matched_shared:
             if not token or not token.startswith("dt_"):
                 return jsonify({"error": "Unauthorized: valid device_token required"}), 401
+            fleet_id = normalize_fleet_id(fleet_id)
             if device_id:
                 db.register_or_update_device(device_id, fleet_id, device_token=token,
                                              current_build=reported_build)
-            target_build, firmware_url = db.get_target_build(fleet_id, device_id)
+            target_build, firmware_url, effective_tier = db.resolve_effective_target(fleet_id, device_id)
 
     firmware_url = refresh_presigned_url(firmware_url)
 
@@ -128,14 +143,28 @@ def api_manifest():
         scheme = request.headers.get("X-Forwarded-Proto", request.scheme or "https")
         firmware_url = f"{scheme}://{request.host}/api/lan/firmware/{fname}"
 
-    cloud_fleet_url, cloud_dev_url = build_cloud_manifest_urls(
+    if firmware_url and "/api/lan/firmware/" in firmware_url:
+        host_only = (request.host or "").split(":")[0].strip().lower()
+        if host_only and host_only not in ("127.0.0.1", "localhost", "::1"):
+            fname = firmware_url.split("/api/lan/firmware/", 1)[-1]
+            if not _is_lan_request(request):
+                scheme = request.headers.get("X-Forwarded-Proto", request.scheme or "https")
+                firmware_url = f"{scheme}://{request.host}/api/lan/firmware/{fname}"
+            else:
+                firmware_url = f"{request.host_url.rstrip('/')}/api/lan/firmware/{fname}"
+
+    cloud_global_url, cloud_custom_fleet_url, cloud_dev_url = build_cloud_manifest_tiers(
         fleet_id, device_id=device_id, owner_slot=shared_owner_slot, owner_email=shared_owner_email
     )
+    cloud_fleet_url = cloud_custom_fleet_url or cloud_global_url
     return jsonify({
         "target_build": int(target_build),
         "download_url": firmware_url or "",
         "sha256": fw_sha256,
+        "effective_tier": effective_tier,
         "cloud_manifest_url": cloud_fleet_url,
+        "cloud_global_manifest_url": cloud_global_url,
+        "cloud_fleet_manifest_url": cloud_custom_fleet_url,
         "cloud_device_manifest_url": cloud_dev_url,
     })
 
@@ -191,8 +220,8 @@ def notify_flash():
 def reassign_fleet_route():
     data = request.json or {}
     device_id = data.get('device_id')
-    new_fleet = data.get('new_fleet')
-    if not device_id or not new_fleet:
+    new_fleet = normalize_fleet_id(data.get('new_fleet'))
+    if not device_id or not data.get('new_fleet'):
         return jsonify({"error": "Missing device_id or new_fleet"}), 400
 
     if db.get_device(device_id):
@@ -212,7 +241,7 @@ def reassign_fleet_route():
             "new_fleet": new_fleet
         })
 
-    msg = f"[System] Reassigned node '{device_id}' to fleet '{new_fleet}'."
+    msg = f"[System] Reassigned node '{device_id}' to '{display_fleet_name(new_fleet)}'."
     emit_ui_log(msg)
     return jsonify({"success": True, "device_id": device_id, "new_fleet": new_fleet})
 
@@ -486,6 +515,14 @@ def parse_id_list(raw):
         return [x.strip() for x in raw.split(',') if x.strip()]
     return []
 
+def _safe_build_int(val, default=0):
+    if val is None or isinstance(val, bool):
+        return default
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return default
+
 def deploy_to_targets(binary_bytes, fleet=None, device_ids=None, target_build=None):
     """Publishes a firmware image to own or time-bound shared fleets/nodes, then nudges LAN nodes immediately."""
     err = validate_firmware_image(binary_bytes)
@@ -493,8 +530,11 @@ def deploy_to_targets(binary_bytes, fleet=None, device_ids=None, target_build=No
         raise ValueError(err)
     snapshot = db.get_all()
     own_registry = snapshot.get("devices", {})
+    own_manifest = snapshot.get("manifest") or {}
     all_accessible = db.get_all_accessible_devices()
     active_grants = db.get_active_shared_grants()
+    global_build = max(100, _safe_build_int((own_manifest.get(GLOBAL_FLEET_ID) or {}).get("target_build"), 100))
+    is_shared_deploy = False
 
     if device_ids:
         ids = [d for d in dict.fromkeys(device_ids) if d in all_accessible]
@@ -503,22 +543,38 @@ def deploy_to_targets(binary_bytes, fleet=None, device_ids=None, target_build=No
         own_ids = [d for d in ids if d in own_registry]
         shared_ids = [d for d in ids if d not in own_registry]
 
-        needed = [int(all_accessible[d].get("current_build", 100)) + 1 for d in ids]
-        needed += [db.get_next_build_number(f) for f in {all_accessible[d].get("fleet", "DefaultFleet") for d in ids}]
+        needed = [101, global_build + 1, db.get_max_allocated_build() + 1]
+        for d in ids:
+            info = all_accessible[d]
+            df = normalize_fleet_id(info.get("fleet", GLOBAL_FLEET_ID))
+            needed.append(_safe_build_int(info.get("current_build"), 100) + 1)
+            needed.append(_safe_build_int(info.get("target_build"), 100) + 1)
+            needed.append(_safe_build_int(info.get("custom_build_override"), 0) + 1)
+            if d in own_registry:
+                needed.append(_safe_build_int((own_manifest.get(df) or {}).get("target_build"), 100) + 1)
+            else:
+                gid = info.get("grant_id")
+                gr = next((g for g in active_grants if g.get("grant_id") == gid), None)
+                if gr:
+                    gm = gr.get("manifest") or {}
+                    needed.append(_safe_build_int((gm.get(GLOBAL_FLEET_ID) or {}).get("target_build"), 100) + 1)
+                    needed.append(_safe_build_int((gm.get(df) or {}).get("target_build"), 100) + 1)
         build = int(target_build) if target_build else max(needed)
-        first_fleet = all_accessible[ids[0]].get("fleet", "DefaultFleet")
+        db.bump_max_allocated_build(build)
+        first_fleet = normalize_fleet_id(all_accessible[ids[0]].get("fleet", GLOBAL_FLEET_ID))
         url = ""
         if own_ids:
             url = upload_firmware_to_cloud(first_fleet, binary_bytes, build, device_id=own_ids[0])
             for d in own_ids:
-                db.set_node_override(d, build, url)
+                db.apply_node_deploy(d, build, url)
                 if d != own_ids[0]:
                     push_cloud_manifest_update(
-                        all_accessible[d].get("fleet", first_fleet),
+                        normalize_fleet_id(all_accessible[d].get("fleet", first_fleet)),
                         build, url, device_id=d
                     )
 
         if shared_ids:
+            is_shared_deploy = True
             by_grant = {}
             for d in shared_ids:
                 gid = all_accessible[d].get("grant_id")
@@ -529,7 +585,7 @@ def deploy_to_targets(binary_bytes, fleet=None, device_ids=None, target_build=No
                     raise ValueError(f"Shared permission for {', '.join(g_devs)} has expired.")
                 o_email = grant.get("owner_email")
                 o_slot = grant.get("owner_sub") or email_storage_key(o_email)
-                g_fleet = all_accessible[g_devs[0]].get("fleet", "DefaultFleet")
+                g_fleet = normalize_fleet_id(all_accessible[g_devs[0]].get("fleet", GLOBAL_FLEET_ID))
                 shared_url = upload_firmware_to_cloud(
                     g_fleet, binary_bytes, build,
                     owner_slot=o_slot, owner_email=o_email, device_id=g_devs[0]
@@ -537,7 +593,7 @@ def deploy_to_targets(binary_bytes, fleet=None, device_ids=None, target_build=No
                 url = url or shared_url
                 for extra_d in g_devs[1:]:
                     push_cloud_manifest_update(
-                        all_accessible[extra_d].get("fleet", g_fleet),
+                        normalize_fleet_id(all_accessible[extra_d].get("fleet", g_fleet)),
                         build, shared_url,
                         device_id=extra_d, owner_slot=o_slot, owner_email=o_email
                     )
@@ -551,8 +607,8 @@ def deploy_to_targets(binary_bytes, fleet=None, device_ids=None, target_build=No
         nudged = nudge_devices(device_ids=ids)
         label = f"{len(ids)} selected node(s): {', '.join(ids)}"
     else:
-        fleet = fleet or "DefaultFleet"
-        own_has_fleet = (fleet in (snapshot.get("manifest") or {})) or any(d.get("fleet") == fleet for d in own_registry.values())
+        fleet = normalize_fleet_id(fleet)
+        own_has_fleet = (fleet in own_manifest) or any(d.get("fleet") == fleet for d in own_registry.values())
         shared_grant = None
         for g in active_grants:
             if fleet in (g.get("manifest") or {}) or (g.get("scope_type") == "all") or (g.get("scope_type") == "fleet" and g.get("target_id") == fleet):
@@ -560,15 +616,43 @@ def deploy_to_targets(binary_bytes, fleet=None, device_ids=None, target_build=No
                 break
 
         if shared_grant and not own_has_fleet:
-            s_fl = (shared_grant.get("manifest") or {}).get(fleet, {})
-            s_builds = [int(s_fl.get("target_build", 100))] + [
-                int(d.get("current_build", 100)) for d in (shared_grant.get("devices") or {}).values()
-                if isinstance(d, dict) and d.get("fleet") == fleet
-            ]
-            build = int(target_build) if target_build else max(max(s_builds) + 1, 101)
+            is_shared_deploy = True
+            s_man = shared_grant.get("manifest") or {}
+            s_devs = shared_grant.get("devices") or {}
+            s_builds = [100, _safe_build_int((s_man.get(GLOBAL_FLEET_ID) or {}).get("target_build"), 100), db.get_max_allocated_build()]
+            if fleet == GLOBAL_FLEET_ID:
+                for fm in s_man.values():
+                    if isinstance(fm, dict):
+                        s_builds.append(_safe_build_int(fm.get("target_build"), 100))
+                target_s_devs = [
+                    (did, d) for did, d in s_devs.items() if isinstance(d, dict)
+                ]
+            else:
+                s_builds.append(_safe_build_int((s_man.get(fleet) or {}).get("target_build"), 100))
+                target_s_devs = [
+                    (did, d) for did, d in s_devs.items() if isinstance(d, dict) and normalize_fleet_id(d.get("fleet")) == fleet
+                ]
+            for _did, d in target_s_devs:
+                s_builds.append(_safe_build_int(d.get("current_build"), 100))
+                s_builds.append(_safe_build_int(d.get("target_build"), 100))
+                s_builds.append(_safe_build_int(d.get("custom_build_override"), 0))
+            build = int(target_build) if target_build else max(s_builds) + 1
+            db.bump_max_allocated_build(build)
             o_email = shared_grant.get("owner_email")
             o_slot = shared_grant.get("owner_sub") or email_storage_key(o_email)
             url = upload_firmware_to_cloud(fleet, binary_bytes, build, owner_slot=o_slot, owner_email=o_email)
+            if fleet == GLOBAL_FLEET_ID:
+                for fname in s_man.keys():
+                    if fname != GLOBAL_FLEET_ID:
+                        push_cloud_manifest_update(
+                            fname, target_build=build, download_url=url,
+                            owner_slot=o_slot, owner_email=o_email
+                        )
+            for did, d in target_s_devs:
+                push_cloud_manifest_update(
+                    normalize_fleet_id(d.get("fleet")), target_build=build, download_url=url,
+                    device_id=did, owner_slot=o_slot, owner_email=o_email
+                )
             push_shared_mutation_to_owner(shared_grant, {
                 "type": "deploy_fleet",
                 "fleet": fleet,
@@ -576,19 +660,42 @@ def deploy_to_targets(binary_bytes, fleet=None, device_ids=None, target_build=No
                 "firmware_url": url
             })
             nudged = nudge_devices(fleet=fleet)
-            label = f"Shared fleet '{fleet}' (owner: {o_email})"
+            label = f"Shared {display_fleet_name(fleet)} (owner: {o_email})"
         else:
-            build = int(target_build) if target_build else db.get_next_build_number(fleet)
+            needed = [db.get_next_build_number(fleet), db.get_max_allocated_build() + 1]
+            if fleet == GLOBAL_FLEET_ID:
+                for d in all_accessible.values():
+                    if isinstance(d, dict):
+                        needed.append(_safe_build_int(d.get("current_build"), 100) + 1)
+                        needed.append(_safe_build_int(d.get("target_build"), 100) + 1)
+                        needed.append(_safe_build_int(d.get("custom_build_override"), 0) + 1)
+            else:
+                for d in all_accessible.values():
+                    if isinstance(d, dict) and normalize_fleet_id(d.get("fleet")) == fleet:
+                        needed.append(_safe_build_int(d.get("current_build"), 100) + 1)
+                        needed.append(_safe_build_int(d.get("target_build"), 100) + 1)
+                        needed.append(_safe_build_int(d.get("custom_build_override"), 0) + 1)
+            build = int(target_build) if target_build else max(needed)
+            db.bump_max_allocated_build(build)
             url = upload_firmware_to_cloud(fleet, binary_bytes, build)
-            db.set_fleet_target_build(fleet, build, url)
+            updated_fleets, updated_devices = db.cascade_fleet_deploy(fleet, build, url)
+            for uf in updated_fleets:
+                if uf != fleet:
+                    push_cloud_manifest_update(uf, target_build=build, download_url=url)
+            for ud in updated_devices:
+                ud_fleet = normalize_fleet_id((db.get_device(ud) or {}).get("fleet"))
+                push_cloud_manifest_update(ud_fleet, target_build=build, download_url=url, device_id=ud)
             nudged = nudge_devices(fleet=fleet)
-            label = f"Entire fleet '{fleet}'"
+            label = "All Nodes" if fleet == GLOBAL_FLEET_ID else f"Entire fleet '{fleet}'"
 
     threading.Thread(target=sync_account_to_cloud, kwargs={"force": True}, daemon=True).start()
     poll = int(prefs.get("poll_seconds", 30) or 0)
     lines = [f"🎉 SUCCESS! Deployed build #{build} to {label}."]
     if url.startswith("http://"):
-        lines.append("⚠ Cloud upload was unavailable (check R2 / Worker settings) - the binary is served over your LAN only; remote nodes cannot fetch it.")
+        if get_sync_mode() == "cloud" or is_shared_deploy:
+            lines.append("⚠ Cloud upload was unavailable (check R2 / Worker settings) - the binary is served over your LAN only; remote nodes cannot fetch it.")
+        else:
+            lines.append("Serving firmware over LAN as configured (LAN mode).")
     if nudged:
         lines.append(f"{nudged} LAN node(s) were told to update right now - no restart needed.")
     when = f"within ~{poll}s" if poll > 0 else "after their next reboot (OTA polling is off)"
@@ -605,7 +712,6 @@ def deploy_compiled_route():
         fleet, topic_device = parse_topic(data.get('topic', 'DefaultFleet/fleet/update'))
         device_ids = parse_id_list(data.get('device_ids')) or ([topic_device] if topic_device else [])
         res = deploy_to_targets(binary_bytes, fleet=fleet, device_ids=device_ids, target_build=data.get('target_build'))
-        emit_ui_log(res["message"])
         return jsonify({"error": False, "logs": res["message"], "target_build": res["target_build"]})
     except Exception as e:
         return jsonify({"error": True, "logs": f"❌ Deployment Failed: {str(e)}"})
@@ -634,7 +740,6 @@ def deploy_binary():
         device_ids = parse_id_list(request.form.get('device_ids')) or ([topic_device] if topic_device else [])
         res = deploy_to_targets(binary_bytes, fleet=fleet, device_ids=device_ids, target_build=request.form.get('target_build') or None)
         msg = f"[Deploy] {label} ({len(binary_bytes) / 1024:.1f} KB)\n" + res["message"]
-        emit_ui_log(res["message"])
         return jsonify({"error": False, "logs": msg, "target_build": res["target_build"]})
     except Exception as e:
         return jsonify({"error": True, "logs": f"❌ Deployment Failed: {str(e)}"})
@@ -673,12 +778,12 @@ def delete_fleet_route():
     fleet = (data.get('fleet') or '').strip()
     if not fleet:
         return jsonify({"success": False, "error": "Missing fleet name"}), 400
-    if fleet == "DefaultFleet":
-        return jsonify({"success": False, "error": "DefaultFleet is the built-in fleet and cannot be removed."}), 400
+    if fleet.lower() in (GLOBAL_FLEET_ID.lower(), GLOBAL_FLEET_LABEL.lower()):
+        return jsonify({"success": False, "error": "'All Nodes' is the built-in global tier and cannot be removed."}), 400
     snapshot = db.get_all()
     in_use = any(d.get("fleet") == fleet for d in snapshot.get("devices", {}).values())
     if fleet not in snapshot.get("manifest", {}) and not in_use:
         return jsonify({"success": False, "error": f"Fleet '{fleet}' does not exist."}), 404
-    moved = db.delete_fleet(fleet, "DefaultFleet")
-    emit_ui_log(f"[System] Removed fleet '{fleet}'. {len(moved)} node(s) moved to DefaultFleet.")
+    moved = db.delete_fleet(fleet, GLOBAL_FLEET_ID)
+    emit_ui_log(f"[System] Removed fleet '{fleet}'. {len(moved)} node(s) moved to {GLOBAL_FLEET_LABEL}.")
     return jsonify({"success": True, "moved": moved})

@@ -215,6 +215,10 @@
             }
         }
 
+        function displayFleetName(name) {
+            return (!name || name === 'DefaultFleet') ? 'All Nodes' : name;
+        }
+
         function refreshTargetLabel() {
             const label = document.getElementById('target-label');
             const status = document.getElementById('status-target');
@@ -223,11 +227,13 @@
                 label.innerText = selectedNodes.size + (selectedNodes.size > 1 ? ' nodes selected' : ' node selected');
                 status.innerText = Array.from(selectedNodes).join(', ');
             } else if (currentTargetType === 'fleet') {
-                label.innerText = `${currentFleet} (All Nodes)`;
-                status.innerText = `${currentFleet}/fleet`;
+                const flLabel = displayFleetName(currentFleet);
+                label.innerText = currentFleet === 'DefaultFleet' ? 'All Nodes' : `${flLabel} (Fleet)`;
+                status.innerText = currentFleet === 'DefaultFleet' ? 'All Nodes' : `${flLabel}/fleet`;
             } else {
-                label.innerText = `${currentDeviceId} (${currentFleet})`;
-                status.innerText = `${currentFleet}/${currentDeviceId}`;
+                const flLabel = displayFleetName(currentFleet);
+                label.innerText = `${currentDeviceId} (${flLabel})`;
+                status.innerText = `${flLabel}/${currentDeviceId}`;
             }
         }
 
@@ -296,12 +302,15 @@
 
                 const left = document.createElement('div');
                 left.className = 'flex items-center gap-2 min-w-0';
+                const flLabel = displayFleetName(fleet);
                 const sharedTag = info.shared
                     ? `<span class="text-[10px] text-cyan-300 bg-cyan-500/15 border border-cyan-500/30 px-1.5 py-0.2 rounded ml-1">Shared • ${escHtml(formatDurationRemaining(info.remaining_sec))}</span>`
-                    : `<span class="text-xs text-ardTextMuted font-normal">(Entire Fleet)</span>`;
+                    : (fleet === 'DefaultFleet'
+                        ? `<span class="text-xs text-ardTextMuted font-normal">(Global Tier)</span>`
+                        : `<span class="text-xs text-ardTextMuted font-normal">(Custom Fleet)</span>`);
                 left.innerHTML = `<i class="ph-bold ph-tree-structure ${info.shared ? 'text-cyan-400' : 'text-ardTeal'}"></i>
                     <div class="min-w-0">
-                        <div class="font-semibold text-white truncate">${escHtml(fleet)} ${sharedTag}</div>
+                        <div class="font-semibold text-white truncate">${escHtml(flLabel)} ${sharedTag}</div>
                         <div class="text-[10px] text-ardTextMuted">Target Build: #${info.target_build}${info.owner_email ? ' • ' + escHtml(info.owner_email) : ''}</div>
                     </div>`;
                 const right = document.createElement('div');
@@ -354,21 +363,30 @@
             closeAllMenus();
             currentTopic = type === 'fleet' ? `${fleet}/fleet/update` : `${fleet}/devices/${deviceId}/update`;
             refreshTargetLabel();
-            logToOutput(`[System] Switched target to: ${currentTopic}`);
+            const dispTarget = type === 'fleet'
+                ? (fleet === 'DefaultFleet' ? 'All Nodes' : `${displayFleetName(fleet)} (Fleet)`)
+                : `${deviceId} (${displayFleetName(fleet)})`;
+            logToOutput(`[System] Switched target to: ${dispTarget}`);
         }
 
         function promptNewFleet() {
             const name = prompt("Enter new fleet name:");
             if (name && name.trim()) {
+                const clean = name.trim();
+                if (clean.toLowerCase() === 'all nodes' || clean.toLowerCase() === 'defaultfleet') {
+                    alert("'All Nodes' is the built-in global tier and cannot be duplicated.");
+                    return;
+                }
                 fetch('/api/fleet/create', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({fleet: name.trim()})
-                }).then(r => r.json()).then(() => {
+                    body: JSON.stringify({fleet: clean})
+                }).then(r => r.json()).then(res => {
+                    if (res.error) { alert(res.error); return; }
                     selectedNodes.clear();
-                    selectTarget(name.trim(), 'fleet');
+                    selectTarget(clean, 'fleet');
                     refreshLiveNow();
-                    logToOutput(`[System] Created new fleet: ${name.trim()}`);
+                    logToOutput(`[System] Created new fleet: ${clean}`);
                 });
             }
         }
@@ -376,7 +394,7 @@
         function deleteFleet(fleet) {
             const nodes = Object.values((liveData && liveData.devices) || {}).filter(d => d.fleet === fleet).length;
             const msg = nodes > 0
-                ? `Remove fleet '${fleet}'? Its ${nodes} node(s) will be moved to DefaultFleet.`
+                ? `Remove fleet '${fleet}'? Its ${nodes} node(s) will be moved to All Nodes.`
                 : `Remove fleet '${fleet}'?`;
             if (!confirm(msg)) return;
             fetch('/api/fleet/delete', {
@@ -387,7 +405,7 @@
                 if (res.success) {
                     if (currentFleet === fleet) { selectedNodes.clear(); selectTarget('DefaultFleet', 'fleet'); }
                     const moved = (res.moved || []).length;
-                    logToOutput(`[System] Removed fleet '${fleet}'` + (moved ? ` (${moved} node(s) moved to DefaultFleet)` : ''));
+                    logToOutput(`[System] Removed fleet '${fleet}'` + (moved ? ` (${moved} node(s) moved to All Nodes)` : ''));
                     dropdownSig = ''; dashboardSig = '';
                     refreshLiveNow();
                 } else {
@@ -454,11 +472,11 @@
                     ? `<span class="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-cyan-500/15 text-cyan-300 border border-cyan-500/30"><i class="ph-bold ph-clock"></i> Shared by ${escHtml(f.owner_email)} (${escHtml(formatDurationRemaining(f.remaining_sec))})</span>`
                     : '';
                 row.innerHTML = `
-                    <td class="p-3 font-medium text-white">${escHtml(name)}${sharedFleetBadge}</td>
+                    <td class="p-3 font-medium text-white">${escHtml(displayFleetName(name))}${sharedFleetBadge}</td>
                     <td class="p-3 font-mono text-ardTeal font-semibold">Build #${f.target_build}</td>
                     <td class="p-3 text-ardTextMain">${f.online}/${f.total} online</td>
                     <td class="p-3 text-right space-x-1">
-                        <button class="act-target-fleet px-2 py-1 text-xs text-cyan-300 hover:underline font-medium">Target Fleet</button>
+                        <button class="act-target-fleet px-2 py-1 text-xs text-cyan-300 hover:underline font-medium">${name === 'DefaultFleet' ? 'Target All Nodes' : 'Target Fleet'}</button>
                         <button class="act-select px-2 py-1 text-xs text-ardTeal hover:underline font-medium">Select nodes</button>
                         <button class="act-remove px-2 py-1 text-xs text-red-400 hover:underline">Remove</button>
                     </td>`;
@@ -468,7 +486,7 @@
                 if (name === 'DefaultFleet' || f.shared) {
                     rm.disabled = true;
                     rm.className = 'px-2 py-1 text-xs text-ardTextMuted opacity-40 cursor-not-allowed';
-                    rm.title = f.shared ? 'Shared fleets are owned by a collaborator' : 'DefaultFleet is built-in';
+                    rm.title = f.shared ? 'Shared fleets are owned by a collaborator' : 'All Nodes is built-in and cannot be removed or renamed';
                 } else {
                     rm.addEventListener('click', () => deleteFleet(name));
                 }
@@ -518,7 +536,7 @@
                 row.innerHTML = `
                     <td class="p-3 w-8"><input type="checkbox" class="node-cb rounded border-ardBorder" data-dev="${escHtml(devId)}"></td>
                     <td class="p-3 font-mono font-medium text-white"><div class="flex items-center gap-1.5"><span>${escHtml(devId)}</span><button class="act-copy-id text-ardTextMuted hover:text-ardTeal p-0.5 rounded transition-colors" title="Copy Device ID"><i class="ph-bold ph-copy text-[11px]"></i></button></div>${sharedNodeBadge}</td>
-                    <td class="p-3"><span class="font-medium text-ardTextMain">${escHtml(dev.fleet)}</span>
+                    <td class="p-3"><span class="font-medium text-ardTextMain">${escHtml(displayFleetName(dev.fleet))}</span>
                         <button class="act-reassign ml-1.5 text-ardTextMuted hover:text-ardTeal text-xs" title="Reassign Fleet"><i class="ph-bold ph-pencil-simple"></i></button></td>
                     <td class="p-3 font-mono text-ardTeal font-semibold">Build #${dev.build}</td>
                     <td class="p-3">${overrideHtml}</td>
@@ -548,17 +566,20 @@
         }
 
         function promptReassignFleet(devId, oldFleet) {
-            const newFleet = prompt(`Reassign node '${devId}' to new fleet:`, oldFleet);
-            if (newFleet && newFleet.trim() && newFleet.trim() !== oldFleet) {
+            const newFleet = prompt(`Reassign node '${devId}' to new fleet (type 'All Nodes' for global tier):`, displayFleetName(oldFleet));
+            if (newFleet && newFleet.trim()) {
+                const clean = newFleet.trim();
+                const fleetId = clean.toLowerCase() === 'all nodes' ? 'DefaultFleet' : clean;
+                if (fleetId === oldFleet) return;
                 fetch('/api/device/reassign_fleet', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({device_id: devId, new_fleet: newFleet.trim()})
+                    body: JSON.stringify({device_id: devId, new_fleet: fleetId})
                 }).then(r => r.json()).then(res => {
                     if (res.success) {
                         loadFleetDashboard();
                         loadFleetsAndDevices();
-                        logToOutput(`[System] Reassigned node ${devId} to fleet ${newFleet.trim()}`);
+                        logToOutput(`[System] Reassigned node ${devId} to ${displayFleetName(fleetId)}`);
                     }
                 });
             }
